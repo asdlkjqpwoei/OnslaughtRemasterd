@@ -1,0 +1,21 @@
+{
+  "TurretBlue": {
+    "turret_cost": 27,
+    "weapon_damage": 181,
+    "weapon_rate": 220
+  },
+  "GameSettings": {
+    "starting_cash_easy": 700,
+    "wave_spacing": 5000,
+    "wave_size": 5,
+    "attacker_speed_easy": 75,
+    "attacker_hp_rate_easy": {
+      "wave": [
+        1
+      ],
+      "rate": [
+        1.01
+      ]
+    }
+  }
+}

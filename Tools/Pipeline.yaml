@@ -1,0 +1,41 @@
+Name: Onslaught2
+SchemaVersion: 1
+ConfigurePreset: vs2026
+CppStandard: 20
+SourceRoots:
+- app
+- Game
+- render
+- tests
+ExcludeRoots:
+- third_party
+VisualStudioEntry: build/Onslaught2.slnx
+Configurations:
+  Debug:
+    WorkflowPreset: debug
+  Release:
+    WorkflowPreset: release
+RequiredCTest:
+- Combat
+- Session
+- Profile
+- Integration
+- Chinese
+- Clock
+- ClockValidation
+- Random
+- Lighting
+- NativeDesktop
+Package: CPackZip
+CheckSourceArchive: true
+RequiredFiles:
+- Onslaught2.exe
+- Microsoft.ui.xaml.dll
+- Microsoft.WindowsAppRuntime.dll
+- resources.pri
+- Samples/Runway.map.json
+- Samples/Blue.mod.json
+- Licenses/DirectX-Headers/LICENSE
+- Licenses/ImGui/LICENSE.txt
+- Licenses/nlohmann/LICENSE.MIT
+NativeApp: bin/{config}/Onslaught2.exe

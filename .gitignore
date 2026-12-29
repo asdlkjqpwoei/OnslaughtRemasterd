@@ -1,0 +1,10 @@
+/build/
+/bin/
+/.vs/
+/.pipeline/
+/docs/
+/Notice.md
+/CMakeUserPresets.json
+*.user
+__pycache__/
+/Input/
