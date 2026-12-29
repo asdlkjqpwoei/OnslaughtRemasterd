@@ -88,16 +88,16 @@ void Stage::DrawFlank(double A, bool RightSide)
 
 	if (RightSide)
 	{
-		Text(Center, 211, 13, "Shots", Muted, true, 85, true);
+		Text(Center, 211, 13, "Weapon.Shots", Muted, true, 85, true);
 		Text(Center, 234, 22, Amount(State.Shots), Paper, true, 82, true);
-		Text(Center, 284, 13, "Combos", Muted, true, 85, true);
+		Text(Center, 284, 13, "Battle.Combos", Muted, true, 85, true);
 		Text(Center, 307, 22, Amount(State.Combos), Paper, true, 82, true);
-		Text(Center, 357, 13, "Score", Muted, true, 85, true);
+		Text(Center, 357, 13, "Options.Score", Muted, true, 85, true);
 		Text(Center, 380, 19, std::to_string(Game.GetScore()), Amber, true, 82, true);
 	}
 	else
 	{
-		Text(Center, 211, 13, ChallengeMode && Goal.Seconds ? "Time left" : "Time", Muted, true, 85, true);
+		Text(Center, 211, 13, ChallengeMode && Goal.Seconds ? "Battle.TimeLeft" : "Weapon.Time", Muted, true, 85, true);
 		Text(Center,
 			234,
 			21,
@@ -106,12 +106,12 @@ void Stage::DrawFlank(double A, bool RightSide)
 			true,
 			85,
 			true);
-		Text(Center, 284, 13, "Game speed", Muted, true, 85, true);
+		Text(Center, 284, 13, "Options.GameSpeed", Muted, true, 85, true);
 		Text(Center, 307, 21, std::to_string(Prefs.TimeScale) + "%", Paper, true, 82, true);
 		Text(Center,
 			357,
 			13,
-			ChallengeMode && Goal.TowerLimit ? "Tower limit" : (IsChinese() ? "防御塔" : "Towers"),
+			ChallengeMode && Goal.TowerLimit ? "Battle.TowerLimit" : "Battle.Towers",
 			Muted,
 			true,
 			86,

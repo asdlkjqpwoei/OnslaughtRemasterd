@@ -35,9 +35,8 @@ void Stage::EffectsPreview(bool Animate)
 			Box(0, 0, 940, 580, Ink);
 			Text(27, 17, 25, "Onslaught 2", Paper, true);
 			const bool Impacts = PageIndex == 1;
-			const char* Chinese = Impacts ? "爆炸与能量场" : "组合技与弹体";
-			const char* English = Impacts ? "Impacts and fields" : "Combos and ordnance";
-			Text(331, 23, 17, IsChinese() ? Chinese : English, Mint, true, 278, true, true);
+			Text(
+				331, 23, 17, Impacts ? "Preview.ImpactsAndFields" : "Preview.CombosAndOrdnance", Mint, true, 278, true);
 			Text(773, 25, 13, Impacts ? "02   /   02" : "01   /   02", Muted, true, 142, true, true);
 			Line(27, 62, 913, 62, Slate);
 
@@ -126,7 +125,7 @@ void Stage::PreviewImpacts(double Time)
 	Graphics.DrawParticles(Canvas, Scene, Clock, Pixel(0, 0), static_cast<float>(Ratio));
 	DrawSignals(Scene, {0, 0}, Clock);
 	constexpr int Types[] = {1, 3, 13, 14};
-	constexpr const char* Labels[] = {"Laser", "Tazer", "Fusion", "Railgun"};
+	constexpr const char* Labels[] = {"Tower.Laser", "Tower.Tazer", "Tower.Fusion", "Tower.Railgun"};
 
 	for (int I = 0; I < 4; ++I)
 	{

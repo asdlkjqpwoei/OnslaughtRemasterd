@@ -1,3 +1,4 @@
+#include "TestSuites.h"
 #include "Profile.h"
 #include "CheckpointWriter.h"
 
@@ -363,7 +364,7 @@ const ModField& ProfileTests::Find(const std::string& Key)
 	return *Item;
 }
 
-int main()
+int TestSuites::RunProfile()
 {
 	try
 	{

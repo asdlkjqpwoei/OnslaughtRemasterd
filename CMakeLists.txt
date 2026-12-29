@@ -10,20 +10,21 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/bin")
 add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/bigobj;/permissive-;/MP3>")
 add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 
-add_library(InterfaceRenderer STATIC third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp
-	third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp third_party/imgui/backends/imgui_impl_dx12.cpp)
-target_include_directories(InterfaceRenderer PUBLIC third_party/imgui third_party/DirectX-Headers/include/directx)
-target_link_libraries(InterfaceRenderer PRIVATE d3dcompiler)
-# Release workers use independent draw lists. ImGui's allocation inspector
-# writes to the global UI context even for detached lists. Keep it in Debug.
-target_compile_definitions(InterfaceRenderer PUBLIC "$<$<CONFIG:Release>:IMGUI_DISABLE_DEBUG_TOOLS>")
+# Both executables compile the same simulation and ImGui sources directly.
 file(GLOB GameFiles CONFIGURE_DEPENDS Game/*.cpp Game/*.h)
-add_library(GameCore STATIC ${GameFiles})
-target_include_directories(GameCore PUBLIC Game third_party)
-file(GLOB ClientFiles CONFIGURE_DEPENDS app/*.cpp app/*.h render/*.cpp render/*.h)
+set(ImGuiFiles third_party/imgui/imgui.cpp third_party/imgui/imgui_draw.cpp
+	third_party/imgui/imgui_tables.cpp third_party/imgui/imgui_widgets.cpp)
+file(GLOB ClientFiles CONFIGURE_DEPENDS app/*.cpp app/*.h
+	render/*.cpp render/*.h)
 file(GLOB SoundClips CONFIGURE_DEPENDS assets/*.wav)
+set(Samples Samples/Runway.map.json Samples/Blue.mod.json)
+set_source_files_properties(${Samples} ${SoundClips} PROPERTIES HEADER_FILE_ONLY TRUE VS_TOOL_OVERRIDE None)
 set_property(SOURCE assets/Media.rc APPEND PROPERTY OBJECT_DEPENDS "${SoundClips}")
-add_executable(Onslaught2 WIN32 ${ClientFiles} app/app.manifest assets/Media.rc)
+add_executable(Onslaught2 WIN32 ${ClientFiles} ${GameFiles} ${ImGuiFiles} third_party/imgui/backends/imgui_impl_dx12.cpp
+	app/app.manifest assets/Media.rc ${SoundClips} ${Samples})
+source_group(TREE "${PROJECT_SOURCE_DIR}" FILES ${ClientFiles} ${GameFiles} ${ImGuiFiles} ${SoundClips} ${Samples}
+	third_party/imgui/backends/imgui_impl_dx12.cpp app/app.manifest assets/Media.rc)
+
 # Compile the landscape and particles once per configuration with the selected Windows SDK.
 cmake_host_system_information(RESULT WindowsKitsRoot QUERY WINDOWS_REGISTRY
 	"HKLM/SOFTWARE/Microsoft/Windows Kits/Installed Roots" VALUE "KitsRoot10")
@@ -42,15 +43,17 @@ function(CompileGameShader File Entry Profile Symbol)
 endfunction()
 
 set(GameShaders render/Terrain.hlsl render/ParticleShader.hlsl)
+source_group(TREE "${PROJECT_SOURCE_DIR}" FILES ${GameShaders})
 set_source_files_properties(${GameShaders} PROPERTIES HEADER_FILE_ONLY TRUE VS_TOOL_OVERRIDE None)
 target_sources(Onslaught2 PRIVATE ${GameShaders})
 CompileGameShader(Terrain Terrain cs_5_0 TerrainBytecode)
 CompileGameShader(ParticleShader Emit cs_5_0 EmitBytecode)
 CompileGameShader(ParticleShader Expand vs_5_0 ExpandBytecode)
 CompileGameShader(ParticleShader Shade ps_5_0 ShadeBytecode)
-target_include_directories(Onslaught2 PRIVATE "${ShaderDir}")
-target_include_directories(Onslaught2 PRIVATE render assets third_party/DirectX-Headers/include)
-target_link_libraries(Onslaught2 PRIVATE GameCore InterfaceRenderer windowsapp user32 ole32 windowscodecs d3d12 dxgi dxguid xaudio2 shell32 comdlg32 comctl32)
+target_include_directories(Onslaught2 PRIVATE "${ShaderDir}" render assets
+	third_party/DirectX-Headers/include third_party/DirectX-Headers/include/directx)
+target_link_libraries(Onslaught2 PRIVATE windowsapp user32 ole32 windowscodecs d3d12 d3dcompiler dxgi dxguid
+	xaudio2 shell32 comdlg32 comctl32)
 set_target_properties(Onslaught2 PROPERTIES
 	VS_GLOBAL_RootNamespace Onslaught2 VS_GLOBAL_AppxPackage false
 	VS_GLOBAL_WindowsPackageType None VS_GLOBAL_OutputType WinExe
@@ -66,39 +69,32 @@ set_target_properties(Onslaught2 PROPERTIES
 set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT Onslaught2)
 
 enable_testing()
-foreach(Suite Combat Session Profile Integration Chinese Clock Random Lighting)
-	add_executable(${Suite}Tests tests/${Suite}Tests.cpp)
-	target_link_libraries(${Suite}Tests PRIVATE GameCore)
-	set_target_properties(${Suite}Tests PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/tests")
-	if(Suite STREQUAL "Clock")
-		add_test(NAME Clock COMMAND ClockTests Blue2350 Blue6089 Red2350 Red3197 Red4561
-			Blue8821 Blue10453 Blue337 Blue5603 Red7411 Red13679 Red2761 Red9701
-			Blue14911 Blue3079 Red8111 Red16651
-			WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/tests/Clocks")
-		add_test(NAME ClockValidation COMMAND ClockTests
-			Blue3035180 Red59852748 Red24204016 Blue98601756 Blue69701652
-			Red9201747 Red8781001 Blue97724519 Blue78637492 Red6921351
-			Red22586115 Blue5890399 Blue23247119 Red49111620 Red29175523
-			Blue3285196 Blue51787667 Red42609703 Red90262194 Blue17335094
-			Red143395323 Blue416105909 Blue1615708999 Red1730471313 Red1903205691
-			Blue863251796 Blue578916159 Red1563593524 Red694706850 Blue1140989885
-			Blue818679717 Red180481761 Red1369883063 Blue1247229255 Blue893432770
-			Red1679502068 Red1330641091 Blue1055439802 Blue280163009 Red1459747356
-			Red1482979916 Blue282045301 Blue377756163 Red978975774
-			WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}/tests/Clocks")
-		set_tests_properties(ClockValidation PROPERTIES TIMEOUT 120)
-	else()
-		add_test(NAME ${Suite} COMMAND ${Suite}Tests)
-	endif()
-	set_tests_properties(${Suite} PROPERTIES TIMEOUT 120)
+include(tests/Tests.cmake)
+include(cmake/Yaml.cmake)
+
+set(GameData Data/Battle.yaml Data/Catalog.yaml Data/Fields.yaml Data/Levels.yaml Data/Strings.csv)
+set_source_files_properties(${GameData} PROPERTIES HEADER_FILE_ONLY TRUE VS_TOOL_OVERRIDE None)
+source_group(TREE "${PROJECT_SOURCE_DIR}" FILES ${GameData})
+install(FILES ${GameData} DESTINATION Data)
+
+foreach(Target Onslaught2 Onslaught2Test)
+	target_sources(${Target} PRIVATE ${GameData})
+	get_target_property(Output ${Target} RUNTIME_OUTPUT_DIRECTORY)
+	foreach(Item IN LISTS GameData)
+		set(Copy "${Output}/$<CONFIG>/${Item}")
+		add_custom_command(OUTPUT "${Copy}"
+			COMMAND "${CMAKE_COMMAND}" -E make_directory "${Output}/$<CONFIG>/Data"
+			COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${PROJECT_SOURCE_DIR}/${Item}" "${Copy}"
+			DEPENDS "${PROJECT_SOURCE_DIR}/${Item}" VERBATIM)
+		target_sources(${Target} PRIVATE "${Copy}")
+	endforeach()
+	target_include_directories(${Target} PRIVATE app Game third_party third_party/imgui)
+	# ImGui's allocation inspector writes to the global UI context even for detached
+	# draw lists on Release workers. Keep it in Debug only.
+	target_compile_definitions(${Target} PRIVATE "$<$<CONFIG:Release>:IMGUI_DISABLE_DEBUG_TOOLS>")
 endforeach()
-target_sources(ChineseTests PRIVATE app/Chinese.cpp)
-target_sources(LightingTests PRIVATE app/Lighting.cpp)
-target_link_libraries(LightingTests PRIVATE InterfaceRenderer)
-set_tests_properties(Integration PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}")
-install(FILES Samples/Runway.map.json Samples/Blue.mod.json DESTINATION Samples)
-add_test(NAME NativeDesktop COMMAND Onslaught2 --probe)
-set_tests_properties(NativeDesktop PROPERTIES TIMEOUT 90)
+
+install(FILES ${Samples} DESTINATION Samples)
 configure_file(cmake/InstallRuntime.cmake.in "${CMAKE_BINARY_DIR}/InstallRuntime.cmake" @ONLY)
 install(SCRIPT "${CMAKE_BINARY_DIR}/InstallRuntime.cmake")
 set(CMAKE_INSTALL_UCRT_LIBRARIES FALSE)
@@ -120,3 +116,13 @@ set(CPACK_SOURCE_IGNORE_FILES
 	"^${SourceRootPattern}/(CMakeUserPresets[.]json|Notice[.]md)$"
 	"/__pycache__/" "[.](user|pyc)$")
 include(CPack)
+
+# Keep just the two application projects in the generator's single solution.
+# The utility .vcxproj files remain available to CMake and ZERO_CHECK.
+set(SolutionCommand "${CMAKE_COMMAND}" "-DBuildRoot=${CMAKE_BINARY_DIR}" -P "${PROJECT_SOURCE_DIR}/cmake/Solution.cmake")
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.3)
+	cmake_instrumentation(API_VERSION 1 DATA_VERSION 1 HOOKS postGenerate CALLBACK ${SolutionCommand})
+else()
+	# CMake 4.2 has no stable postGenerate hook. Pipeline Open also runs this before launching VS.
+	add_custom_command(TARGET Onslaught2 PRE_BUILD COMMAND ${SolutionCommand} VERBATIM)
+endif()

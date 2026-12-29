@@ -66,13 +66,13 @@ void Stage::DrawField()
 
 		if (ComboView && (Active->Type < 4 || Active->Type == 15))
 		{
-			Disc(Cx, Cy, 70, IM_COL32(255, 177, 58, 18));
-			Disc(Cx, Cy, 70, Amber, 1.25);
+			Disc(Cx, Cy, Settings::Get().ComboRange, IM_COL32(255, 177, 58, 18));
+			Disc(Cx, Cy, Settings::Get().ComboRange, Amber, 1.25);
 
 			for (const Tower& Neighbor : State.Towers)
 			{
 				if (Neighbor.Id != Selected && Neighbor.ComboReady && Neighbor.Type < 4 &&
-					Distance(Active->Pos, Neighbor.Pos) <= 70)
+					Distance(Active->Pos, Neighbor.Pos) <= Settings::Get().ComboRange)
 				{
 					Line(Cx, Cy, Ox + Neighbor.Pos.X, Oy + Neighbor.Pos.Y, Colors[Neighbor.Type], 2);
 				}
@@ -100,7 +100,7 @@ void Stage::DrawField()
 					Ox + Cursor.X,
 					Oy + Cursor.Y,
 					1,
-					Active->Angle,
+					Game.DisplayAngle(*Active),
 					Valid ? IM_COL32(180, 255, 184, 180) : IM_COL32(255, 95, 75, 200));
 			}
 		}
@@ -133,7 +133,7 @@ void Stage::DrawField()
 			Disc(Cx, Cy, 19.5, Chosen ? Amber : Paper, 1.5);
 		}
 
-		const double Offset = Gun.FreakActive ? 1.65 * std::sin(Time * 103) : 0;
+		const double Offset = Gun.FreakActive && !Game.IsFiringFrame(Gun) ? 1.65 * std::sin(Time * 103) : 0;
 		AnimateTower(Gun, Cx + Offset, Cy - Offset, Time);
 
 		if (Gun.Type == 15 && Gun.ComboId >= 0 && Gun.ComboId < static_cast<int>(Combat::Recipes().size()))

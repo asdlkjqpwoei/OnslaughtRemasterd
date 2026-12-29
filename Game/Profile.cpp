@@ -647,7 +647,7 @@ bool Profile::Progress(const std::string& Rank, int Kills)
 {
 	int Index = ProfileFormat::DifficultyIndex(Rank);
 
-	if (Index >= 4 || Kills < 2000)
+	if (Index >= 4 || Kills < Settings::Get().ExtremeKills)
 	{
 		return false;
 	}
@@ -655,7 +655,7 @@ bool Profile::Progress(const std::string& Rank, int Kills)
 	bool Changed = !ProgressData.ExtremeOpen;
 	ProgressData.ExtremeOpen = true;
 
-	if (Kills >= 4000 && !ProgressData.Completed[Index])
+	if (Kills >= Settings::Get().CompletionKills && !ProgressData.Completed[Index])
 	{
 		ProgressData.Completed[Index] = true;
 		ProgressData.SandboxOpen = ProgressData.SandboxOpen || Index == 1;

@@ -1,0 +1,603 @@
+# Names and text reference the Key column in Strings.csv. The last map is the tutorial.
+Maps:
+  - Name: Map.Classic
+    Base: [574.9, 75.7]
+    Path:
+      - [0, 446.2]
+      - [84, 382]
+      - [300.45, 382]
+      - [465.85, 223.6]
+      - [636.9, 223.6]
+      - [636.9, 382]
+      - [465.85, 382]
+      - [300.4, 223.6]
+      - [192.2, 223.6]
+      - [192.2, 35.8]
+      - [84, 35.8]
+      - [84, 129.1]
+      - [574.4, 129.1]
+  - Name: Map.Incoming
+    Base: [254.6, 156.6]
+    Path:
+      - [655, 0]
+      - [655, 410]
+      - [65, 410]
+      - [65, 65]
+      - [580, 65]
+      - [580, 335]
+      - [140, 335]
+      - [140, 140]
+      - [505, 140]
+      - [505, 260]
+      - [310, 260]
+      - [310, 240]
+  - Name: Map.Ells
+    Base: [48.2, 323.2]
+    Path:
+      - [715, 65]
+      - [583.05, 65]
+      - [583.05, 390.55]
+      - [333.65, 390.55]
+      - [332.85, 254.85]
+      - [456.6, 254.85]
+      - [456.6, 65]
+      - [110.1, 65]
+      - [110.1, 254.85]
+      - [233.35, 254.85]
+      - [233.35, 353]
+      - [147.2, 353]
+  - Name: Map.Looping
+    Base: [581.2, 332.6]
+    Path:
+      - [0, 209.1]
+      - [48.5, 144.55]
+      - [100.35, 88.95]
+      - [161.2, 50.5]
+      - [225.5, 41.55]
+      - [287.55, 89.6]
+      - [308.5, 176.3]
+      - [316, 273.8]
+      - [300.5, 367.4]
+      - [212, 407.45]
+      - [125.85, 386.45]
+      - [75.5, 337.4]
+      - [86.85, 258.8]
+      - [136, 201.8]
+      - [213.5, 171.8]
+      - [333.55, 177.35]
+      - [394.1, 198.8]
+      - [456.05, 230.2]
+      - [512.8, 266.95]
+      - [580.05, 261]
+      - [629.25, 224.9]
+      - [653.4, 169.3]
+      - [659.5, 110.7]
+      - [614.5, 55.9]
+      - [535.25, 54.6]
+      - [459.8, 99.25]
+      - [422.2, 171.6]
+      - [406.05, 305.3]
+      - [446.35, 354.9]
+      - [524.5, 376]
+      - [580.9, 376]
+  - Name: Map.Sinus
+    Base: [587.2, 249.8]
+    Path:
+      - [0, 302.25]
+      - [133.8, 302.25]
+      - [156.55, 283.45]
+      - [186.8, 274.45]
+      - [217.05, 302.25]
+      - [263.85, 302.25]
+      - [294.1, 366.15]
+      - [334.8, 52.2]
+      - [363.6, 415.75]
+      - [398.3, 302.25]
+      - [470.65, 302.25]
+      - [491.85, 274.45]
+      - [537.15, 262.45]
+      - [567.35, 302.25]
+      - [585.65, 302.25]
+  - Name: Map.Puzzle
+    Base: [564.6, 356.8]
+    Path:
+      - [0, 43.7]
+      - [215, 43.7]
+      - [215, 277.8]
+      - [515, 277.8]
+      - [515, 43.7]
+      - [215, 43.7]
+      - [515, 277.8]
+      - [440, 351.95]
+      - [365, 426.1]
+      - [290, 351.95]
+      - [215, 277.8]
+      - [515, 43.7]
+      - [639.85, 43.7]
+      - [639.85, 368.8]
+  - Name: Map.Squarely
+    Base: [24.6, 356.8]
+    Path:
+      - [639.85, 0]
+      - [639.85, 211.85]
+      - [462.75, 211.85]
+      - [462.75, 70.55]
+      - [559.8, 70.55]
+      - [559.8, 381.5]
+      - [255.95, 381.5]
+      - [258.3, 123.15]
+      - [404.3, 123.15]
+      - [404.3, 296.8]
+      - [164.3, 296.8]
+      - [164.3, 40.55]
+      - [347.55, 40.55]
+      - [345.85, 205.85]
+      - [97.25, 205.85]
+      - [97.25, 368.15]
+  - Name: Map.Inspired
+    Base: [324, 191.8]
+    Path:
+      - [0, 233.95]
+      - [200.5, 233.95]
+      - [200.5, 54.05]
+      - [84.25, 54.05]
+      - [84.25, 162.3]
+      - [636.65, 162.3]
+      - [636.65, 54.05]
+      - [520.4, 54.05]
+      - [520.4, 415.5]
+      - [636.65, 415.5]
+      - [636.65, 308.8]
+      - [84.25, 308.8]
+      - [84.25, 415.5]
+      - [200.5, 415.5]
+      - [200.5, 233.95]
+      - [321.8, 233.95]
+  - Name: Map.Lyne
+    Base: [585, 380]
+    Path:
+      - [0, 0]
+      - [590, 410]
+  - Name: Map.Penta
+    Base: [602, 10]
+    Path:
+      - [360, 20]
+      - [220, 60]
+      - [129, 170]
+      - [129, 310]
+      - [200, 420]
+      - [360, 460]
+      - [522, 420]
+      - [590, 310]
+      - [590, 170]
+      - [500, 60]
+      - [360, 20]
+      - [200, 420]
+      - [589, 169]
+      - [130, 170]
+      - [523, 418]
+      - [360, 20]
+      - [580, 20]
+      - [607, 37]
+  - Name: Map.BadPipe
+    Base: [580, 360]
+    Path:
+      - [20, 460]
+      - [260, 460]
+      - [260, 300]
+      - [240, 300]
+      - [240, 240]
+      - [300, 240]
+      - [280, 180]
+      - [320, 200]
+      - [320, 140]
+      - [300, 140]
+      - [280, 120]
+      - [260, 100]
+      - [260, 80]
+      - [260, 20]
+      - [280, 40]
+      - [300, 60]
+      - [320, 80]
+      - [340, 60]
+      - [360, 40]
+      - [380, 20]
+      - [380, 80]
+      - [380, 100]
+      - [360, 120]
+      - [340, 140]
+      - [320, 140]
+      - [320, 200]
+      - [360, 180]
+      - [340, 240]
+      - [320, 240]
+      - [400, 240]
+      - [400, 300]
+      - [380, 300]
+      - [260, 300]
+      - [380, 300]
+      - [380, 460]
+      - [640, 460]
+      - [645, 437]
+  - Name: Map.MissDirection
+    Base: [160, 320]
+    Path:
+      - [0, 420]
+      - [580, 420]
+      - [540, 460]
+      - [700, 460]
+      - [700, 300]
+      - [660, 340]
+      - [440, 120]
+      - [480, 80]
+      - [320, 80]
+      - [320, 220]
+      - [360, 180]
+      - [560, 380]
+      - [460, 380]
+      - [660, 200]
+      - [700, 240]
+      - [700, 100]
+      - [560, 100]
+      - [600, 140]
+      - [340, 380]
+      - [220, 260]
+      - [220, 120]
+      - [280, 120]
+      - [200, 40]
+      - [120, 120]
+      - [180, 120]
+      - [180, 240]
+      - [120, 240]
+      - [120, 160]
+      - [20, 260]
+      - [120, 360]
+      - [120, 300]
+      - [180, 300]
+      - [180, 340]
+      - [184.9, 337]
+  - Name: Map.QuickTutorial
+    Base: [570, 350]
+    Path:
+      - [720, 100]
+      - [100, 100]
+      - [100, 410]
+      - [580, 410]
+
+# Slot is the one-based save position and stays with its challenge even when reordered.
+# A zero limit or goal is disabled.
+Challenges:
+  - Slot: 1
+    Name: Challenge.Warmup
+    Difficulty: Easy
+    Cash: 30
+    Kills: 0
+    Waves: 0
+    Seconds: 60
+    TowerLimit: 0
+    Sizes: [10]
+    Speeds: [60]
+  - Slot: 2
+    Name: Challenge.Threetown
+    Difficulty: Easy
+    Cash: 30
+    Kills: 0
+    Waves: 300
+    Seconds: 0
+    TowerLimit: 0
+    Sizes: [10]
+    Speeds: [60]
+  - Slot: 3
+    Name: Challenge.Spiffles
+    Difficulty: Hard
+    Cash: 30
+    Kills: 0
+    Waves: 100
+    Seconds: 1200
+    TowerLimit: 0
+    Sizes: [10]
+    Speeds: [60]
+  - Slot: 4
+    Name: Challenge.Limitations
+    Difficulty: Medium
+    Cash: 30
+    Kills: 0
+    Waves: 300
+    Seconds: 0
+    TowerLimit: 15
+    Sizes: [10]
+    Speeds: [60]
+  - Slot: 5
+    Name: Challenge.Problem3
+    Difficulty: Easy
+    Cash: 3000
+    Kills: 3000
+    Waves: 0
+    Seconds: 1200
+    TowerLimit: 0
+    Sizes: [3]
+    Speeds: [90]
+  - Slot: 6
+    Name: Challenge.Bounce
+    Difficulty: Medium
+    Cash: 3000
+    Kills: 4000
+    Waves: 0
+    Seconds: 1200
+    TowerLimit: 0
+    Sizes: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+    Speeds: [60]
+  - Slot: 7
+    Name: Challenge.Bludgeon
+    Difficulty: Hard
+    Cash: 30
+    Kills: 0
+    Waves: 0
+    Seconds: 900
+    TowerLimit: 15
+    Sizes: [1]
+    Speeds: [90]
+  - Slot: 8
+    Name: Challenge.Longshine
+    Difficulty: Medium
+    Cash: 500
+    Kills: 1000
+    Waves: 0
+    Seconds: 0
+    TowerLimit: 10
+    Sizes: [1, 2, 3]
+    Speeds: [60]
+  - Slot: 9
+    Name: Challenge.Speedshine
+    Difficulty: Medium
+    Cash: 500
+    Kills: 1000
+    Waves: 0
+    Seconds: 0
+    TowerLimit: 10
+    Sizes: [1, 2, 3]
+    Speeds: [120]
+  - Slot: 10
+    Name: Challenge.Hardshine
+    Difficulty: Hard
+    Cash: 500
+    Kills: 1000
+    Waves: 0
+    Seconds: 0
+    TowerLimit: 10
+    Sizes: [1, 2, 3]
+    Speeds: [120]
+  - Slot: 11
+    Name: Challenge.Duration
+    Difficulty: Hard
+    Cash: 30
+    Kills: 0
+    Waves: 500
+    Seconds: 1800
+    TowerLimit: 0
+    Sizes: [10]
+    Speeds: [60]
+  - Slot: 12
+    Name: Challenge.Clockers
+    Difficulty: Hard
+    Cash: 30
+    Kills: 0
+    Waves: 0
+    Seconds: 1200
+    TowerLimit: 8
+    Sizes: [10, 10, 10, 1]
+    Speeds: [90]
+  - Slot: 13
+    Name: Challenge.Ripples
+    Difficulty: Medium
+    Cash: 30
+    Kills: 0
+    Waves: 500
+    Seconds: 1800
+    TowerLimit: 0
+    Sizes: [10]
+    Speeds: [60, 40]
+  - Slot: 14
+    Name: Challenge.Smollocks
+    Difficulty: Hard
+    Cash: 30
+    Kills: 0
+    Waves: 500
+    Seconds: 1800
+    TowerLimit: 15
+    Sizes: [10]
+    Speeds: [60, 40]
+
+# The custom challenge arrows cycle through these choices in file order.
+# Each objective is [kills, waves]. [0, 0] uses the timer or endless mode.
+Custom:
+  Objectives:
+    - [0, 0]
+    - [1000, 0]
+    - [0, 100]
+    - [2000, 0]
+    - [0, 200]
+    - [3000, 0]
+    - [0, 300]
+    - [4000, 0]
+    - [0, 400]
+    - [5000, 0]
+    - [0, 500]
+    - [6000, 0]
+    - [0, 600]
+    - [7000, 0]
+    - [0, 700]
+    - [8000, 0]
+    - [0, 800]
+    - [9000, 0]
+    - [0, 900]
+    - [10000, 0]
+    - [0, 1000]
+  Cash: [30, 500, 3000]
+  SandboxCash: 50000
+  SuperSandboxCash: 1000000
+  Seconds: [0, 60, 120, 180, 240, 280, 300, 360, 420, 480, 540, 600, 900, 1200, 1500, 1800]
+  TowerLimits: [0, 5, 7, 8, 9, 10, 15, 20, 30, 40, 50]
+  # Each inner list repeats across waves. Optional labels reference Strings.csv.
+  Sizes:
+    - Values: [10]
+    - Values: [5]
+    - Values: [3]
+    - Values: [2]
+    - Values: [1]
+    - Values: [1, 2, 3]
+    - Values: [10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+      Label: Challenge.Countdown
+    - Values: [5, 4, 3, 2, 1]
+    - Values: [10, 1]
+    - Values: [10, 10, 10, 1]
+    - Values: [10, 5, 10, 5, 10, 5, 10, 1]
+      Label: Challenge.Alternating
+  Speeds: [[60], [90], [40], [120], [60, 40], [90, 40], [40, 60, 90]]
+
+Tutorial:
+  - Title: Tutorial.WelcomeToOnslaught
+    Text: Tutorial.UsePreviousAndNextToMove
+    Target: "ButtonShow"
+    ShowNow: true
+  - Title: Tutorial.EndingTheTutorial
+    Text: Tutorial.ClickXToHideThisGuide
+    Target: "CloseButton"
+    ShowNow: true
+  - Title: Tutorial.TheAttackers
+    Text: Tutorial.AttackersEnterHereAndFollowThe
+    Target: "Waypoint1"
+    ShowNow: true
+  - Title: Tutorial.PauseAndUnpause
+    Text: Tutorial.TheGameStartsPausedPressP
+    Target: "GamePause"
+    ShowNow: false
+  - Title: Tutorial.TheWaveClock
+    Text: Tutorial.TheWaveClockCountsDownTo
+    Target: "WaveClock"
+    ShowNow: false
+  - Title: Tutorial.TheWeaponStore
+    Text: Tutorial.PickAWeaponFromTheRack
+    Target: "WeaponRack"
+    ShowNow: false
+  - Title: Tutorial.CashFlow
+    Text: Tutorial.EachKillEarnsCashWatchYour
+    Target: "Cash"
+    ShowNow: false
+  - Title: Tutorial.BuyingATurret
+    Text: Tutorial.SelectAWeaponAndClickA
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.DestructionBegins
+    Text: Tutorial.ClickATurretToSeeIts
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.ItSTooEasy
+    Text: Tutorial.ReadyForMorePressSpaceTo
+    Target: "WaveClock"
+    ShowNow: true
+  - Title: Tutorial.HarderAttackers
+    Text: Tutorial.EachWaveBringsTougherAttackersAnd
+    Target: "turrets[0]"
+    ShowNow: false
+  - Title: Tutorial.Upgrades
+    Text: Tutorial.SelectYourTurretThenClickThe
+    Target: "DamageCost"
+    ShowNow: false
+  - Title: Tutorial.NeedSomeCash
+    Text: Tutorial.SelectATurretAndPressS
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.BiggerWeapons
+    Text: Tutorial.UpgradeTheDamageOfNeighbouringWeapons
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.YourFirstCombo
+    Text: Tutorial.ClickShowMeToSetYour
+    CashGrant: 14500
+    Target: "Cash"
+    ShowNow: false
+  - Title: Tutorial.CorrectPlacement
+    Text: Tutorial.BuildABlueCannonNearA
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.WhichTurretFires
+    Text: Tutorial.TheFirstTurretToFireDetermines
+    Target: "RangeCost"
+    ShowNow: true
+  - Title: Tutorial.Combolicious
+    Text: Tutorial.WhenTheCannonFiresFirstWatch
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.ModifierTurrets
+    Text: Tutorial.ModifierTurretsBoostTheDamageRange
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.YourFirstModifier
+    Text: Tutorial.After300KillsTheRangerAppears
+    Target: "TurretInfoPoint"
+    ShowNow: true
+  - Title: Tutorial.MakeMyRange
+    Text: Tutorial.PlaceARangerCloseToA
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.InSummary
+    Text: Tutorial.YouKnowTheBasicsOfBuilding
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.BackHome
+    Text: Tutorial.HoverOverAWeaponInThe
+    Target: "TurretInfoPoint"
+    ShowNow: false
+  - Title: Tutorial.BackHome
+    Text: Tutorial.ClickMenuToLeaveThisBattle
+    Target: "ButtonGame"
+    ShowNow: false
+  - Title: Tutorial.AllDone
+    Text: Tutorial.ThatSItYouCanGo
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.AllDone
+    Text: Tutorial.ReallyGoHome
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.StillHere
+    Text: Tutorial.HonestlyNothingToSee
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.OhDear
+    Text: Tutorial.IMTellingYouGoHome
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.Fine
+    Text: Tutorial.WellIMNotSayingAnything
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.Silence
+    Text: ""
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.MoreSilence
+    Text: ""
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.YetMoreSilence
+    Text: ""
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.Tumbleweed
+    Text: ""
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.Cough
+    Text: Tutorial.LookIVeHadEnoughThat
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.OhOK
+    Text: Tutorial.JustOneMoreTipSelectA
+    Target: ""
+    ShowNow: false
+  - Title: Tutorial.Thanks
+    Text: Tutorial.ThanksForPlayingTryAnotherMap
+    Target: ""
+    ShowNow: false

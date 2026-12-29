@@ -6,7 +6,9 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <stdexcept>
+#include <string_view>
 
 void Stage::Compare(bool Rocket)
 {
@@ -37,7 +39,8 @@ void Stage::Compare(bool Rocket)
 
 	std::ofstream Events("NativeFrames/Times.csv");
 	Events.exceptions(std::ios::failbit | std::ios::badbit);
-	Events << "Frame,Time,Simulation,Wave,Cash,Kills,Shots,Enemies,Angle,Effects,Rewards,Smoke,OldestSmokeFrame,Seed\n";
+	Events << "Frame,Time,Simulation,Wave,Cash,Kills,Shots,Enemies,Angle,Effects,Rewards,Smoke,OldestSmokeFrame,Seed,"
+			  "DisplayAngle,FireAngle,FiringFrame,MuzzleX,MuzzleY\n";
 
 	constexpr int Rate = static_cast<int>(FrameClock::Frequency() / FrameClock::StepSize());
 	constexpr double Interval = FrameClock::Seconds(FrameClock::StepSize());
@@ -65,7 +68,15 @@ void Stage::Compare(bool Rocket)
 			}
 		}
 
-		Events << std::format("{},{:.6f},{:.6f},{},{},{},{},{},{:.4f},{},{},{},{},{}\n",
+		const Tower& Gun = State.Towers.front();
+		const double Facing = Game.DisplayAngle(Gun);
+
+		if (Game.IsFiringFrame(Gun) && std::abs(std::remainder(Facing - Gun.FireAngle, 360.0)) > 1e-8)
+		{
+			throw std::runtime_error("Visible barrel and launch direction diverged");
+		}
+
+		Events << std::format("{},{:.6f},{:.6f},{},{},{},{},{},{:.4f},{},{},{},{},{},{:.6f},{:.6f},{},{:.6f},{:.6f}\n",
 			I,
 			I * Interval,
 			State.Time - Origin,
@@ -79,7 +90,12 @@ void Stage::Compare(bool Rocket)
 			State.Rewards.size(),
 			Smoke,
 			Oldest,
-			State.Seed);
+			State.Seed,
+			Facing,
+			Gun.FireAngle,
+			Game.IsFiringFrame(Gun) ? 1 : 0,
+			Gun.LastMuzzle.X,
+			Gun.LastMuzzle.Y);
 	}
 
 	Events.close();
@@ -175,6 +191,7 @@ static void ProbeEnemyBatch(ImDrawList* Canvas)
 void Stage::ProbeBattle(bool Capture)
 {
 	ProbeEnemyBatch(Canvas);
+	ProbeTowers();
 	const World& State = Game.GetWorld();
 
 	// Exercise the same scaled and letterboxed input transform as the WinUI panel.
@@ -264,6 +281,7 @@ void Stage::ProbeBattle(bool Capture)
 		throw std::runtime_error("Tower selection or direction failed");
 	}
 
+	ProbeCash(Capture);
 	ClearPointer();
 	Rules.Mode = GameMode::SuperSandbox;
 	const Level Runway{"Runway", {{0, 240}, {630, 240}}, {584, 193}};
@@ -316,4 +334,82 @@ void Stage::ProbeBattle(bool Capture)
 	}
 
 	Rules = {};
+}
+
+void Stage::ProbeCash(bool Capture)
+{
+	const World& State = Game.GetWorld();
+	const int Balance = State.Cash;
+	const int Spent = State.Spent;
+	const int Wave = State.Wave;
+	const int OriginalTool = Tool;
+	const double Time = State.Time;
+	Move(Left + 805 * Ratio, Top + 18 * Ratio);
+	Press(false);
+	Release();
+	Frame(0.1);
+	Wheel(1);
+	Key(VK_SPACE, false);
+	Key('9', false);
+	Key(VK_NUMPAD8, false);
+
+	if (!CashEditor || CashEditor->Value != 98 || !Game.IsPaused() || State.Time != Time || State.Wave != Wave ||
+		Tool != OriginalTool || State.Cash != Balance)
+	{
+		throw std::runtime_error("Cash editor failed to isolate input");
+	}
+
+	Key(VK_ESCAPE, false);
+
+	if (CashEditor || State.Cash != Balance || Game.IsPaused())
+	{
+		throw std::runtime_error("Cash editor cancel failed");
+	}
+
+	Key('P', false);
+	Key(VK_F2, false);
+	Frame(0);
+
+	if (Capture)
+	{
+		Graphics.Capture(L"CashEditor.png");
+	}
+
+	Move(Left + 600 * Ratio, Top + 301 * Ratio);
+	Press(false);
+	Release();
+	Frame(0);
+	Move(Left + 550 * Ratio, Top + 515 * Ratio);
+	Press(false);
+	Release();
+
+	if (CashEditor || State.Cash != Balance + Settings::Get().CashAdditions.front() || !Game.IsPaused() ||
+		State.Spent != Spent)
+	{
+		throw std::runtime_error("Cash editor apply or pause restoration failed");
+	}
+
+	Key('P', false);
+	Key(VK_F2, false);
+
+	for (char Digit : std::string_view("2147483648"))
+	{
+		Key(Digit, false);
+	}
+
+	Key(VK_RETURN, false);
+
+	if (!CashEditor || State.Cash != Balance + Settings::Get().CashAdditions.front())
+	{
+		throw std::runtime_error("Cash editor accepted an out-of-range value");
+	}
+
+	Key(VK_BACK, false);
+	Key('7', false);
+	Key(VK_RETURN, false);
+
+	if (CashEditor || State.Cash != std::numeric_limits<int>::max() || Game.IsPaused() || State.Spent != Spent)
+	{
+		throw std::runtime_error("Cash editor keyboard input failed");
+	}
 }

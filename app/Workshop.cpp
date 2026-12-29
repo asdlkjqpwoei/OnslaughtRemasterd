@@ -1,13 +1,15 @@
 #include "Stage.h"
+#include "Settings.h"
+#include "Strings.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 #include <stdexcept>
 
 static constexpr int GroupRows = 8;
 static constexpr int FieldRows = 7;
-static constexpr int Steps[] = {1, 10, 100, 1000, 10000, 100000};
 
 struct FieldRange
 {
@@ -149,11 +151,11 @@ void Stage::DrawMapEditor()
 	const int Last = static_cast<int>(Map.Path.size()) - 1;
 	const int Active = Editor.GetSelection();
 	const bool Unsaved = SaveFailed || Editor.IsChanged() || CurrentMap < 0 || DraftName != Map.Name;
-	Text(16, 10, 20, "Map editor", Paper, true);
-	Text(382, 11, 18, DraftName.empty() ? "Untitled" : DraftName, Paper, true, 440, true, !DraftName.empty());
+	Text(16, 10, 20, "Editor.MapEditor", Paper, true);
+	Text(382, 11, 18, DraftName.empty() ? "Editor.Untitled" : DraftName, Paper, true, 440, true, !DraftName.empty());
 	Disc(628, 21, 4, Unsaved ? Amber : Mint);
-	Text(640, 12, 15, Unsaved ? "Unsaved" : "Saved", Unsaved ? Amber : Mint);
-	Button(752, 6, 172, 30, "Back to maps", 1);
+	Text(640, 12, 15, Unsaved ? "Editor.Unsaved" : "Editor.Saved", Unsaved ? Amber : Mint);
+	Button(752, 6, 172, 30, "Editor.BackToMaps", 1);
 
 	Canvas->PushClipRect(Pixel(16, 46), Pixel(736, 526), true);
 	Route(Map, 16, 46, 1, false);
@@ -210,51 +212,63 @@ void Stage::DrawMapEditor()
 	}
 
 	Plate(752, 46, 172, 480, Panel, 8);
-	Text(766, 59, 13, "ROUTE", Amber, true);
-	Text(766, 80, 18, std::format("{} waypoint{}", Last - 1, Last == 2 ? "" : "s"), Paper, true);
-	Button(764, 111, 148, 32, Editor.IsSnapping() ? "Grid snap on" : "Grid snap off", 3300, Editor.IsSnapping());
-	Button(764, 150, 148, 32, "Align to grid", 3301);
+	Text(766, 59, 13, "Editor.ROUTE", Amber, true);
+	const std::string Count =
+		Strings::Format(Last == 2 ? "Pattern.Waypoint2" : "Pattern.Waypoints", {std::to_string(Last - 1)}, IsChinese());
+	Text(766, 80, 18, Count, Paper, true, 0, false, true);
+	Button(
+		764, 111, 148, 32, Editor.IsSnapping() ? "Editor.GridSnapOn" : "Editor.GridSnapOff", 3300, Editor.IsSnapping());
+	Button(764, 150, 148, 32, "Editor.AlignToGrid", 3301);
 	Line(764, 194, 912, 194, Slate);
-	Text(766, 205, 13, "SELECTION", Muted, true);
+	Text(766, 205, 13, "Editor.SELECTION", Muted, true);
 
 	if (Active >= 0 && Active <= Last)
 	{
 		Vec Point = Active == Last ? Vec{Map.Base.X + 50, Map.Base.Y + 47} : Map.Path[Active];
-		std::string Label = Active == 0 ? "Entrance" : (Active == Last ? "Base" : std::format("Waypoint {}", Active));
-		Text(766, 225, 16, Label, Paper, true);
+		const std::string Label = Active == 0 || Active == Last
+			? Localize(Active == 0 ? "Editor.Entrance" : "Editor.Base")
+			: Strings::Format("Pattern.Waypoint", {std::to_string(Active)}, IsChinese());
+		Text(766, 225, 16, Label, Paper, true, 0, false, true);
 		Text(766, 246, 14, std::format("X {:.0f}     Y {:.0f}", Point.X, Point.Y), Muted);
 	}
 	else
 	{
-		Text(766, 225, 14, "Click to add a point. Drag a marker to move it.", Muted, false, 140);
+		Text(766, 225, 14, "Editor.DragHint", Muted, false, 140);
 	}
 
-	Button(764, 278, 148, 29, "Delete point", 3302, false, Active > 0 && Active < Last);
-	Button(764, 314, 148, 29, WaitingDelete ? "Confirm clear" : "Clear route", 3303, WaitingDelete);
+	Button(764, 278, 148, 29, "Editor.DeletePoint", 3302, false, Active > 0 && Active < Last);
+	Button(764, 314, 148, 29, WaitingDelete ? "Editor.ConfirmClear" : "Editor.ClearRoute", 3303, WaitingDelete);
 	Line(764, 355, 912, 355, Slate);
-	Button(764, 367, 148, 29, "Rename", 3304);
-	Button(764, 403, 70, 31, "Save", 3305);
-	Button(841, 403, 71, 31, "Copy", 3306, false, CurrentMap >= 0);
-	Button(764, 451, 148, 46, "Test map", 3307, true);
-	Text(838, 502, 12, "No score recorded", Muted, false, 150, true);
+	Button(764, 367, 148, 29, "Editor.Rename", 3304);
+	Button(764, 403, 70, 31, "Editor.Save", 3305);
+	Button(841, 403, 71, 31, "Editor.Copy", 3306, false, CurrentMap >= 0);
+	Button(764, 451, 148, 46, "Editor.TestMap", 3307, true);
+	Text(838, 502, 12, "Editor.NoScoreRecorded", Muted, false, 150, true);
 
-	Text(18, 538, 15, "1  Entrance      2  Waypoint      3  Base      +  Insert between points", Paper, true);
-	Text(18, 558, 14, "Arrow keys move a selected waypoint. Hold Shift to move by 10. Backspace removes it.", Muted);
+	Text(18, 538, 15, "Editor.ToolHelp", Paper, true);
+	Text(18, 558, 14, "Editor.ArrowHelp", Muted);
 }
 
 void Stage::ModMenu()
 {
-	Header("Mods");
+	Header("Menu.Mods");
 	const ModValues& Changes = User.GetMods();
-	Button(160, 18, 114, 32, "Load order", 3008, ShowOrder);
-	Button(283, 18, 114, 32, "Parameters", 3009, !ShowOrder);
-	Button(406, 18, 128, 32, "Import JSON", 3000);
-	Button(543, 18, 114, 32, Prefs.ModActive ? "Mods on" : "Mods off", 3001, Prefs.ModActive, !Changes.empty());
+	Button(160, 18, 114, 32, "Editor.LoadOrder", 3008, ShowOrder);
+	Button(283, 18, 114, 32, "Editor.Parameters", 3009, !ShowOrder);
+	Button(406, 18, 128, 32, "Menu.ImportJSON", 3000);
+	Button(543,
+		18,
+		114,
+		32,
+		Prefs.ModActive ? "Editor.ModsOn" : "Editor.ModsOff",
+		3001,
+		Prefs.ModActive,
+		!Changes.empty());
 	Button(666,
 		18,
 		144,
 		32,
-		WaitingDelete ? "Confirm reset" : "Clear edits",
+		WaitingDelete ? "Editor.ConfirmReset" : "Editor.ClearEdits",
 		3002,
 		WaitingDelete,
 		!User.GetModEdits().empty());
@@ -269,11 +283,13 @@ void Stage::ModMenu()
 	const FieldRange Visible = WorkshopLayout::GroupRange(Fields, Groups[Group]);
 	const int GroupsPage = Group / GroupRows;
 	const int Total = static_cast<int>(Groups.size());
-	const int Power = std::clamp(Choice, 0, static_cast<int>(std::size(Steps)) - 1);
+	const std::array<int, 6>& Steps = Settings::Get().ModSteps;
+	const int Power = std::clamp(Choice, 0, static_cast<int>(Steps.size()) - 1);
 
-	Text(28, 81, 14, "GROUPS", Muted, true);
+	Text(28, 81, 14, "Editor.GROUPS", Muted, true);
 	Text(293, 78, 20, Groups[Group], Paper, true, 405);
-	Button(723, 75, 189, 30, std::format("Step size   x{}", Steps[Power]), 3007, false, Unlocked);
+	const std::string Step = Strings::Format("Pattern.StepSizeX", {std::to_string(Steps[Power])}, IsChinese());
+	Button(723, 75, 189, 30, Step, 3007, false, Unlocked, true);
 
 	for (int I = 0; I < GroupRows; ++I)
 	{
@@ -291,7 +307,7 @@ void Stage::ModMenu()
 		Area(28, B, 246, 39, 3100 + I);
 	}
 
-	Button(28, 475, 75, 31, "Prev", 3003, false, GroupsPage > 0);
+	Button(28, 475, 75, 31, "Options.Prev", 3003, false, GroupsPage > 0);
 	Text(151,
 		481,
 		15,
@@ -300,7 +316,7 @@ void Stage::ModMenu()
 		true,
 		81,
 		true);
-	Button(199, 475, 75, 31, "Next", 3004, false, (GroupsPage + 1) * GroupRows < Total);
+	Button(199, 475, 75, 31, "Weapon.Next", 3004, false, (GroupsPage + 1) * GroupRows < Total);
 
 	std::string Description;
 
@@ -318,7 +334,8 @@ void Stage::ModMenu()
 		bool Over = Hover(293, B, 619, 46);
 		bool Modified = Changes.contains(Entry.Key);
 		double Value = ModLibrary::Value(Changes, Entry);
-		std::string Display = Entry.Boolean ? (Value != 0 ? "On" : "Off") : WorkshopLayout::Number(Value);
+		std::string Display =
+			Entry.Boolean ? (Value != 0 ? "Options.On" : "Options.Off") : WorkshopLayout::Number(Value);
 		Plate(293, B, 619, 46, Over ? IM_COL32(53, 59, 65, 255) : Panel, 6);
 
 		if (Over)
@@ -332,15 +349,15 @@ void Stage::ModMenu()
 		}
 
 		Text(308, B + 5, 16, FitName(Localize(Entry.Title), 324), Paper, true, 0, false, true);
-		std::string Default =
-			Entry.Boolean ? (Entry.Default != 0 ? "On" : "Off") : WorkshopLayout::Number(Entry.Default);
 		const ModSource* Source = User.FindModSource(Entry.Key);
 		const bool Edited = User.GetModEdits().contains(Entry.Key);
 
 		if (Source)
 		{
-			const std::string Name = Edited ? Localize("Personal edits") : User.GetModLayers().at(Source->Layer).Name;
-			const std::string Label = Source->Contributors > 1 ? Localize("Overrides") : Localize("Source");
+			const std::string Name =
+				Edited ? Localize("Editor.PersonalEdits") : User.GetModLayers().at(Source->Layer).Name;
+			const std::string Label =
+				Source->Contributors > 1 ? Localize("Editor.Overrides") : Localize("Editor.Source");
 			Text(308,
 				B + 25,
 				13,
@@ -353,7 +370,10 @@ void Stage::ModMenu()
 		}
 		else
 		{
-			Text(308, B + 25, 13, "Default   " + Default, Muted);
+			const std::string Default = Entry.Boolean
+				? Localize(Entry.Default != 0 ? "UI.DefaultOn" : "UI.DefaultOff")
+				: Strings::Format("Pattern.Default", {WorkshopLayout::Number(Entry.Default)}, IsChinese());
+			Text(308, B + 25, 13, Default, Muted, false, 0, false, true);
 		}
 
 		int Code = 3200 + I * 3;
@@ -369,38 +389,34 @@ void Stage::ModMenu()
 			Button(783, B + 7, 32, 32, "+", Code + 1, false, Unlocked && Value < std::max(Entry.Max, Entry.Default));
 		}
 
-		Button(827, B + 7, 73, 32, "Reset", Code + 2, false, Unlocked && Edited);
+		Button(827, B + 7, 73, 32, "Editor.Reset", Code + 2, false, Unlocked && Edited);
 	}
 
-	Button(293, 475, 75, 31, "Prev", 3005, false, Subpage > 0);
+	Button(293, 475, 75, 31, "Options.Prev", 3005, false, Subpage > 0);
 	Text(602,
 		481,
 		15,
-		std::format("Parameters   {} / {}", Subpage + 1, (Visible.Count + FieldRows - 1) / FieldRows),
+		Strings::Format("Pattern.Parameters",
+			{std::to_string(Subpage + 1), std::to_string((Visible.Count + FieldRows - 1) / FieldRows)},
+			IsChinese()),
 		Muted,
 		true,
 		270,
+		true,
 		true);
-	Button(837, 475, 75, 31, "Next", 3006, false, (Subpage + 1) * FieldRows < Visible.Count);
+	Button(837, 475, 75, 31, "Weapon.Next", 3006, false, (Subpage + 1) * FieldRows < Visible.Count);
 	Line(28, 521, 912, 521, Slate);
 
 	if (!Unlocked)
 	{
-		Text(28,
-			533,
-			15,
-			"Import and play local mods now. Editing unlocks after 4,000 kills each on Easy, Medium and Hard.",
-			Amber,
-			true);
+		Text(28, 533, 15, "Editor.UnlockHint", Amber, true);
 	}
 	else
 	{
-		Text(
-			28, 533, 15, "Hold Shift for a larger step. Reset on an upgrade row restores the entire path.", Mint, true);
+		Text(28, 533, 15, "Editor.ShiftHint", Mint, true);
 	}
 
-	const std::string Preview =
-		Prefs.ModActive ? "Changes apply to new games." : "Mods are off. Parameters show a preview.";
+	const std::string Preview = Prefs.ModActive ? "Editor.ChangesApplyToNewGames" : "Editor.PreviewHint";
 	Text(28, 554, 14, Description.empty() ? Preview : Description, Muted, false, 877);
 }
 
@@ -409,14 +425,14 @@ void Stage::ModOrder()
 	const std::vector<ModLayer>& Layers = User.GetModLayers();
 	const int Count = static_cast<int>(Layers.size());
 	const int Pages = std::max(1, (Count + ModRows - 1) / ModRows);
-	Text(32, 84, 15, "FILES IN LOAD ORDER", Muted, true);
+	Text(32, 84, 15, "Editor.FILESINLOADORDER", Muted, true);
 
 	if (Layers.empty())
 	{
 		Plate(28, 118, 884, 318, Panel, 8);
-		Text(470, 217, 23, "No imported mods", Paper, true, 810, true);
-		Text(470, 260, 16, "Import a local JSON file to combine it with other mods.", Muted, false, 810, true);
-		Button(384, 300, 172, 36, "Import JSON", 3000, true);
+		Text(470, 217, 23, "Editor.NoImportedMods", Paper, true, 810, true);
+		Text(470, 260, 16, "Editor.ImportHelp", Muted, false, 810, true);
+		Button(384, 300, 172, 36, "Menu.ImportJSON", 3000, true);
 	}
 
 	for (int Row = 0; Row < ModRows; ++Row)
@@ -435,37 +451,28 @@ void Stage::ModOrder()
 		Box(28, B + 6, 3, 36, Layer.Enabled ? Mint : Muted, 1);
 		Text(56, B + 14, 16, std::to_string(Id + 1), Layer.Enabled ? Mint : Muted, true, 36, true);
 		Text(88, B + 13, 16, FitName(Layer.Name, 278), Layer.Enabled ? Paper : Muted, true, 0, false, true);
-		const std::string Status = !Layer.Enabled ? "Disabled"
-			: Layer.Overridden > 0                ? std::format("{} overridden", Layer.Overridden)
-												  : "No overrides";
-		Text(445, B + 15, 14, Status, Layer.Overridden > 0 ? Amber : Muted, false, 135, true);
-		Button(528, B + 8, 90, 32, Layer.Enabled ? "Disable" : "Enable", Code, false);
-		Button(628, B + 8, 78, 32, "Up", Code + 1, false, Id > 0);
-		Button(716, B + 8, 78, 32, "Down", Code + 2, false, Id + 1 < Count);
-		Button(804, B + 8, 96, 32, Id == ModDelete ? "Confirm" : "Remove", Code + 3, Id == ModDelete);
+		const std::string Status = Layer.Enabled && Layer.Overridden > 0
+			? Strings::Format("Pattern.Overridden", {std::to_string(Layer.Overridden)}, IsChinese())
+			: Localize(Layer.Enabled ? "Editor.NoOverrides" : "Editor.Disabled");
+		Text(445, B + 15, 14, Status, Layer.Overridden > 0 ? Amber : Muted, false, 135, true, true);
+		Button(528, B + 8, 90, 32, Layer.Enabled ? "Editor.Disable" : "Editor.Enable", Code, false);
+		Button(628, B + 8, 78, 32, "Editor.Up", Code + 1, false, Id > 0);
+		Button(716, B + 8, 78, 32, "Editor.Down", Code + 2, false, Id + 1 < Count);
+		Button(804, B + 8, 96, 32, Id == ModDelete ? "Editor.Confirm" : "Editor.Remove", Code + 3, Id == ModDelete);
 	}
 
 	Text(32,
 		451,
 		15,
-		User.GetModEdits().empty() ? "No personal edits" : "Personal edits take final priority.",
+		User.GetModEdits().empty() ? "Editor.NoPersonalEdits" : "Editor.PersonalEditsTakeFinalPriority",
 		User.GetModEdits().empty() ? Muted : Mint,
 		true);
-	Button(28, 480, 80, 31, "Prev", 3005, false, ModPage > 0);
+	Button(28, 480, 80, 31, "Options.Prev", 3005, false, ModPage > 0);
 	Text(470, 487, 15, std::format("{} / {}", ModPage + 1, Pages), Paper, true, 320, true);
-	Button(832, 480, 80, 31, "Next", 3006, false, ModPage + 1 < Pages);
+	Button(832, 480, 80, 31, "Weapon.Next", 3006, false, ModPage + 1 < Pages);
 	Line(28, 521, 912, 521, Slate);
-	Text(28,
-		532,
-		15,
-		"Lower enabled files win conflicts. Upgrade tables and wave curves are replaced as a whole.",
-		Paper,
-		true);
-	Text(28,
-		554,
-		14,
-		Prefs.ModActive ? "Changes apply to new games." : "Mods are off. Parameters show a preview.",
-		Muted);
+	Text(28, 532, 15, "Editor.PriorityHint", Paper, true);
+	Text(28, 554, 14, Prefs.ModActive ? "Editor.ChangesApplyToNewGames" : "Editor.PreviewHint", Muted);
 }
 
 void Stage::WorkshopAction(int Code, bool Shift)
@@ -488,7 +495,7 @@ void Stage::WorkshopAction(int Code, bool Shift)
 
 			if (!Editor.Insert(Before, {(A.X + B.X) * 0.5, (A.Y + B.Y) * 0.5}))
 			{
-				Notice("No room for another point here.");
+				Notice("Editor.NoRoomForAnotherPointHere");
 			}
 
 			return;
@@ -515,7 +522,7 @@ void Stage::WorkshopAction(int Code, bool Shift)
 			}
 
 			Editor.Clear();
-			Notice("Route cleared. The saved map is unchanged.");
+			Notice("Editor.RouteCleared");
 		}
 		else if (Code == 3304)
 		{
@@ -531,7 +538,7 @@ void Stage::WorkshopAction(int Code, bool Shift)
 
 			if (!User.SaveMap(Map, Existing && Original == Map.Name))
 			{
-				Notice("Check the route and choose a unique map name.");
+				Notice("Editor.CheckRoute");
 				return;
 			}
 
@@ -543,13 +550,14 @@ void Stage::WorkshopAction(int Code, bool Shift)
 			CurrentMap = static_cast<int>(std::ranges::find(Maps, Map.Name, &Level::Name) - Maps.begin());
 			Editor.Load(Map);
 			DraftName = Map.Name;
-			Notice("Map saved.");
+			Notice("Editor.MapSaved");
 			Save();
 		}
 		else if (Code == 3307)
 		{
 			Level Map = Draft;
-			Map.Name = DraftName.empty() ? "Test map" : DraftName;
+			// Landscape generation uses the stable name as part of its seed.
+			Map.Name = DraftName.empty() ? Strings::Source("Editor.TestMap") : DraftName;
 			WorkshopRules = Rules;
 			TestingMap = true;
 			Rules = {};
@@ -594,7 +602,7 @@ void Stage::WorkshopAction(int Code, bool Shift)
 		User.SetMods({});
 		ScanFields();
 		Prefs.ModActive = Prefs.ModActive && !User.GetMods().empty();
-		Notice("Personal edits cleared. Imported files kept.");
+		Notice("Editor.EditsCleared");
 		Save();
 		return;
 	}
@@ -687,9 +695,11 @@ void Stage::WorkshopAction(int Code, bool Shift)
 		return;
 	}
 
+	const std::array<int, 6>& Steps = Settings::Get().ModSteps;
+
 	if (Code == 3007)
 	{
-		Choice = (Choice + 1) % static_cast<int>(std::size(Steps));
+		Choice = (Choice + 1) % static_cast<int>(Steps.size());
 		return;
 	}
 
@@ -711,12 +721,12 @@ void Stage::WorkshopAction(int Code, bool Shift)
 		}
 		else
 		{
-			int Scale = Steps[std::clamp(Choice, 0, static_cast<int>(std::size(Steps)) - 1)];
+			const int Scale = Steps[std::clamp(Choice, 0, static_cast<int>(Steps.size()) - 1)];
 			int Delta = (Command == 0 ? -1 : 1) * Scale * (Shift ? 10 : 1);
 
 			if (!User.AdjustMod(Field, Delta))
 			{
-				Notice("Use a value in range and avoid duplicate wave numbers.");
+				Notice("Editor.CheckValue");
 				return;
 			}
 		}

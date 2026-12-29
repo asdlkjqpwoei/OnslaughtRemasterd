@@ -1,11 +1,16 @@
-#include "../app/Chinese.h"
+#include "TestSuites.h"
+#include "Chinese.h"
 #include "Combat.h"
 #include "Profile.h"
+#include "Settings.h"
+#include "Strings.h"
 
+#include <initializer_list>
 #include <iostream>
 #include <set>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 
 class ChineseTests
 {
@@ -13,6 +18,8 @@ class ChineseTests
 		ChineseTests() = delete;
 
 		static void Captions();
+		static void Csv();
+		static void Format();
 		static void GameData();
 		static void ModFields();
 		static void Numbers();
@@ -20,6 +27,8 @@ class ChineseTests
 
 	protected:
 		static void Expect(const std::string& Source, const std::string& Expected);
+		static void Reject(const std::string& Table);
+		static void RejectFormat(const std::string& Key, std::initializer_list<std::string_view> Values);
 		static void RequireTranslation(const std::string& Source);
 };
 
@@ -37,6 +46,9 @@ void ChineseTests::Captions()
 	Expect("Wave interval", "波次间隔");
 	Expect("Shift + click", "Shift + 单击");
 	Expect("Press P to resume", "按 P 继续");
+	Expect("Cash editor", "金钱修改器");
+	Expect("This game only", "仅本局生效");
+	Expect("Maximum cash is 2,147,483,647.", "余额不能超过 2,147,483,647。");
 	Expect("Show damage numbers", "伤害数字");
 	Expect("Tutorial complete", "教学完成");
 	Expect("Enemy health", "敌方生命");
@@ -52,6 +64,94 @@ void ChineseTests::Captions()
 	Expect("Map name", "地图名称");
 	Expect("Map saved.", "地图已保存。");
 	Expect("Unsaved changes. Go back again to discard.", "尚有改动未保存。再次返回将放弃这些改动。");
+}
+
+void ChineseTests::Csv()
+{
+	const std::string Header = "Key,Source,English,Chinese\r\n";
+	const Strings Table(Header +
+		"Menu.Save,Save,\"Save, \"\"again\"\"\",\"保存,\r\n再次\"\r\n"
+		"Battle.Shots,Shots #,Fired # times,发射 # 次\n"
+		"Battle.Time,Time {:02},Duration {:02},用时 {:02}");
+
+	if (Table.Translate("Menu.Save", false) != "Save, \"again\"" || Table.Translate("Save", true) != "保存,\r\n再次" ||
+		Table.Translate("Shots 02", false) != "Fired 02 times" || Table.Translate("Shots 02", true) != "发射 02 次" ||
+		Table.Translate("Shots 02 (custom)", false) != "Shots 02 (custom)" ||
+		Table.Translate("Time {:02}", false) != "Duration {:02}")
+	{
+		throw std::runtime_error("CSV quoting, English edits or counters");
+	}
+
+	if (Strings::Source("Tower.Laser") != "Laser" || Strings::English("Tower.Laser") != "Laser" ||
+		Strings::Chinese("Tower.Laser") != "激光塔" || Strings::English("Switch language") != "中文" ||
+		Strings::Chinese("Switch language") != "English")
+	{
+		throw std::runtime_error("CSV key and source lookup");
+	}
+
+	const std::string Price = "$" + std::to_string(Settings::Get().MoveCost);
+
+	for (const char* Key : {"Help.SellOrMove", "Notice.MoveCost", "Notice.CannotMove"})
+	{
+		if (Strings::English(Key).find(Price) == std::string::npos ||
+			Strings::Chinese(Key).find(Price) == std::string::npos)
+		{
+			throw std::runtime_error("Move price not reflected in both languages");
+		}
+	}
+
+	for (const std::string& Invalid : {std::string("Missing.Key"), std::string("Laser")})
+	{
+		try
+		{
+			Strings::Source(Invalid);
+		}
+		catch (const std::runtime_error&)
+		{
+			continue;
+		}
+
+		throw std::runtime_error("Missing CSV key accepted");
+	}
+
+	Reject(Header);
+	Reject("Key,Source,Chinese,English\nA,B,C,D");
+	Reject(Header + "Bad name,B,C,D");
+	Reject(Header + "A,B,C,D\nA,F,G,H");
+	Reject(Header + "A,B,C,D\nE,B,G,H");
+	Reject(Header + "A,B,C,D\nB,F,G,H");
+	Reject(Header + "A,B,,D");
+	Reject(Header + "A,B,C");
+	Reject(Header + "A,B,C,D,E");
+	Reject(Header + "A,B,C,\"D");
+	Reject(Header + "A,B,\"C\"x,D");
+	Reject(Header + "A,B,C\",D");
+	Reject(Header + "A,B #,C,D #");
+	Reject(Header + "A,B #,C #,D # #");
+	Reject(Header + "A,B {:02},C {:02},D {}");
+	Reject(Header + "A,B {MoveCost},C {MoveCost},D {Cost}");
+	Reject(Header + "A,B,C,D {");
+	Reject(Header + "A,B # # # # #,C # # # # #,D # # # # #");
+}
+
+void ChineseTests::Format()
+{
+	if (Strings::Format("Pattern.NextWaveSSpace", {"10.5"}, true) != "下一波    10.5 秒    [空格]" ||
+		Strings::Format("Pattern.Wave", {"08"}, false) != "Wave   08" ||
+		Strings::Format("Pattern.TimeSpent", {"1:11", "9.9e+09"}, true) != "用时   1:11       花费   $9.9e+09" ||
+		Strings::Format("Pattern.WavesKillsShotsCombos", {"6", "60", "83", "3"}, false) !=
+			"6 waves     60 kills     83 shots     3 combos" ||
+		Strings::Format("Pattern.Parameters", {"3", "11"}, true) != "参数   3 / 11" ||
+		Strings::Format("Pattern.Default", {"-10.1"}, true) != "默认值   -10.1")
+	{
+		throw std::runtime_error("Keyed formatting changed the language, order or spelling of counters");
+	}
+
+	RejectFormat("Missing.Key", {"1"});
+	RejectFormat("Wave   #", {"1"});
+	RejectFormat("Pattern.Wave", {});
+	RejectFormat("Pattern.Wave", {"1", "2"});
+	RejectFormat("Pattern.TimeSpent", {"1:11"});
 }
 
 void ChineseTests::GameData()
@@ -189,6 +289,34 @@ void ChineseTests::Expect(const std::string& Source, const std::string& Expected
 	}
 }
 
+void ChineseTests::Reject(const std::string& Table)
+{
+	try
+	{
+		const Strings Invalid(Table);
+	}
+	catch (const std::runtime_error&)
+	{
+		return;
+	}
+
+	throw std::runtime_error("Malformed translation table accepted");
+}
+
+void ChineseTests::RejectFormat(const std::string& Key, std::initializer_list<std::string_view> Values)
+{
+	try
+	{
+		Strings::Format(Key, Values, false);
+	}
+	catch (const std::runtime_error&)
+	{
+		return;
+	}
+
+	throw std::runtime_error("Invalid pattern key or counter count accepted");
+}
+
 void ChineseTests::RequireTranslation(const std::string& Source)
 {
 	const std::string Actual = Chinese::Translate(Source);
@@ -199,11 +327,13 @@ void ChineseTests::RequireTranslation(const std::string& Source)
 	}
 }
 
-int main()
+int TestSuites::RunChinese()
 {
 	try
 	{
 		ChineseTests::Captions();
+		ChineseTests::Csv();
+		ChineseTests::Format();
 		ChineseTests::GameData();
 		ChineseTests::ModFields();
 		ChineseTests::Numbers();

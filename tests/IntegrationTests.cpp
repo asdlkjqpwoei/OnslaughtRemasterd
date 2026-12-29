@@ -1,3 +1,4 @@
+#include "TestSuites.h"
 #include "Combat.h"
 #include "Profile.h"
 
@@ -173,7 +174,7 @@ static void RoundTrip(const TestDirectory& Files)
 			  << " kills\n";
 }
 
-int main()
+int TestSuites::RunIntegration()
 {
 	try
 	{

@@ -1,4 +1,5 @@
-#include "../app/Lighting.h"
+#include "TestSuites.h"
+#include "Lighting.h"
 
 #include <algorithm>
 #include <cmath>
@@ -54,7 +55,7 @@ static bool CheckFace(ImDrawList& Canvas, int Count, int Light, int Dark)
 	return Canvas.VtxBuffer.Size == Count + 1 && Canvas.VtxBuffer[0].col == Sentinel;
 }
 
-int main()
+int TestSuites::RunLighting()
 {
 	ImDrawList Canvas(nullptr);
 

@@ -1,11 +1,16 @@
 #include "Stage.h"
+#include "Catalog.h"
 #include "Lighting.h"
+#include "Settings.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <initializer_list>
+#include <limits>
 #include <numbers>
+#include <stdexcept>
 
 // The platform receives light from the upper left of the board. Moving parts use
 // local coordinates in stage pixels, with +X aligned to the projectile path.
@@ -17,13 +22,15 @@ class UnitPainter final
 		void Draw(int Type, double Time, double Age, int Chamber, bool Fused = false);
 		void DrawEnemy(int Type, double Time, bool Frozen);
 
+		static void ProbeTowers(ImDrawList* Canvas);
+
 	protected:
 		void Accelerator(double Recoil);
 		void Artillery(int Type, double Recoil);
 		void Beam(double Recoil);
 		void Carrier(double Age, int Chamber);
 		void Deck(int Type);
-		void Discharge();
+		void Discharge(double Time);
 		void Emitter(int Type, double Time);
 		void Flash(double X, double Y, double Age);
 		void Plasma(double Age);
@@ -71,11 +78,18 @@ UnitPainter::UnitPainter(ImDrawList* List, ImVec2 Center, double Scale, double D
 
 void UnitPainter::Draw(int Type, double Time, double Age, int Chamber, bool Fused)
 {
-	Deck(Fused ? 15 : Type);
+	// Bolts and cross braces stay aligned to the board, even on a fused tower.
+	UnitPainter Platform(Canvas, Origin, Scale, 0, Alpha);
+	Platform.Deck(Fused ? 15 : Type);
 
 	if (Type == 2)
 	{
 		Carrier(Age, Chamber);
+		return;
+	}
+	else if (Type == 3)
+	{
+		Platform.Discharge(Time);
 		return;
 	}
 
@@ -84,15 +98,11 @@ void UnitPainter::Draw(int Type, double Time, double Age, int Chamber, bool Fuse
 	if (Type == 0 || Type == 12)
 	{
 		Artillery(Type, Recoil);
-		Flash((Type == 0 ? 26 : 34) - Recoil, 0, Age);
+		Flash(Catalog::Get().Towers[Type].Muzzle - Recoil, 0, Age);
 	}
 	else if (Type == 1)
 	{
 		Beam(Recoil);
-	}
-	else if (Type == 3)
-	{
-		Discharge();
 	}
 	else if (Type == 13)
 	{
@@ -179,10 +189,87 @@ void UnitPainter::DrawEnemy(int Type, double Time, bool Frozen)
 	}
 }
 
+void UnitPainter::ProbeTowers(ImDrawList* Canvas)
+{
+	ImDrawList Mesh(Canvas->_Data);
+	const ImVector<ImDrawVert>& Vertices = Mesh.VtxBuffer;
+	const ImVec2 Center(96, 96);
+	UnitPainter Front(&Mesh, Center, 2, 0, 255);
+	UnitPainter Turned(&Mesh, Center, 2, 53, 255);
+
+	// Compare an isolated deck with the first layer of each complete tower.
+	// Also exercise the four receivers available on the purple combination deck.
+	for (int Index = 0; Index < 16 + 4; ++Index)
+	{
+		Mesh._ResetForNewFrame();
+		Mesh._SetPixelDensity(1.0f);
+		const bool Fused = Index >= 16;
+		const int Type = Fused ? Index - 16 : Index;
+		Front.Deck(Fused ? 15 : Type);
+		const int Base = Vertices.Size;
+		Front.Draw(Type, 0, -1, 0, Fused);
+		const int Next = Vertices.Size;
+		Turned.Draw(Type, 0, -1, 0, Fused);
+
+		if (Base == 0 || Vertices.Size - Next <= Base ||
+			std::memcmp(Vertices.Data, Vertices.Data + Next, Base * sizeof(ImDrawVert)) != 0)
+		{
+			throw std::runtime_error("Tower deck moved with its receiver");
+		}
+
+		const int Count = Next - Base;
+		const bool Same = Vertices.Size - Next == Count &&
+			std::memcmp(Vertices.Data + Base, Vertices.Data + Next, Count * sizeof(ImDrawVert)) == 0;
+
+		if ((Same && (Type < 3 || (Type >= 11 && Type <= 14))) || (!Same && Type == 3))
+		{
+			throw std::runtime_error("Unexpected receiver response to target direction");
+		}
+	}
+
+	const BattleSettings& Options = Settings::Get();
+	Mesh._ResetForNewFrame();
+	Mesh._SetPixelDensity(1.0f);
+	Front.Draw(3, 0, -1, 0);
+	const int Count = Vertices.Size;
+
+	if (std::abs(Options.TazerSpin) > std::numeric_limits<double>::epsilon())
+	{
+		Front.Draw(3, 45 / std::abs(Options.TazerSpin), -1, 0);
+		bool Rotated = false;
+
+		// Vertical ball motion alone cannot change the X coordinates.
+		for (int I = 0; I < Count && I + Count < Vertices.Size; ++I)
+		{
+			if (std::abs(Vertices[I].pos.x - Vertices[I + Count].pos.x) > 1)
+			{
+				Rotated = true;
+				break;
+			}
+		}
+
+		if (!Rotated)
+		{
+			throw std::runtime_error("Tazer arms stopped when the target direction was constant");
+		}
+	}
+
+	if (Options.TazerBounceHz > std::numeric_limits<double>::epsilon())
+	{
+		Front.Draw(3, 0.5 / Options.TazerBounceHz, -1, 0);
+		const double Lift = Vertices[Count - 1].pos.y - Vertices.back().pos.y;
+
+		if (std::abs(Lift - 2 * Options.TazerBounce) > 0.001)
+		{
+			throw std::runtime_error("Tazer ball did not reach its configured height");
+		}
+	}
+}
+
 void UnitPainter::Accelerator(double Recoil)
 {
 	Panel(-13, -9, 17, 9, 3, 0x333a56, Black);
-	Tube(-10, 27.5 - Recoil, 0, 5.6, 0xa6a6c3, 0x241f37);
+	Tube(-10, Catalog::Get().Towers[14].Muzzle - Recoil, 0, 5.6, 0xa6a6c3, 0x241f37);
 
 	for (int I = 0; I < 6; ++I)
 	{
@@ -205,7 +292,7 @@ void UnitPainter::Accelerator(double Recoil)
 void UnitPainter::Artillery(int Type, double Recoil)
 {
 	const bool Heavy = Type == 12;
-	const double Front = (Heavy ? 34 : 26) - Recoil;
+	const double Front = Catalog::Get().Towers[Type].Muzzle - Recoil;
 
 	if (Heavy)
 	{
@@ -255,8 +342,9 @@ void UnitPainter::Beam(double Recoil)
 	}
 
 	Tube(4, 24.7 - Recoil * 0.3, 0, 2, 0x6afca0, 0x0da069);
-	Stroke(9, 0, 25, 0, 1.1, 0xc5ffcc);
-	DiscAt(25, 0, 1.85, 0xf1ffe5, 0x18f579);
+	const double Lens = Catalog::Get().Towers[1].Muzzle;
+	Stroke(9, 0, Lens, 0, 1.1, 0xc5ffcc);
+	DiscAt(Lens, 0, 1.85, 0xf1ffe5, 0x18f579);
 	Panel(-11, -10.6, 6, 10.6, 3, Black, Black);
 	Panel(-10, -9.8, 5, 9.8, 2, 0x92ffc2, 0x12734d);
 	Panel(-8.8, -8.1, 3.7, 8.1, 1.6, 0x3bed88, 0x0f8656);
@@ -272,10 +360,10 @@ void UnitPainter::Carrier(double Age, int Chamber)
 	// The four recesses share one armoured cassette. Render the missiles
 	// first so the loading stroke passes underneath the front bulkhead.
 	Panel(-12.5, -11.5, 9.4, 11.5, 2, 0x33434b, Black);
+	const std::array<double, 4>& Ports = Settings::Get().RocketPorts;
 
-	for (int I = 0; I < 4; ++I)
+	for (int I = 0; I < static_cast<int>(Ports.size()); ++I)
 	{
-		static constexpr double Ports[] = {-9.05, -3.05, 2.95, 9.05};
 		const double Y = Ports[I];
 		const bool Fired = Chamber == I && Age >= 0;
 		const double Phase = Fired ? std::clamp((Age - 0.19) / 0.27, 0.0, 1.0) : 1;
@@ -296,7 +384,7 @@ void UnitPainter::Carrier(double Age, int Chamber)
 
 		if (Fired)
 		{
-			Flash(11.5, Y, Age);
+			Flash(Catalog::Get().Towers[2].Muzzle, Y, Age);
 		}
 	}
 
@@ -394,13 +482,15 @@ void UnitPainter::Deck(int Type)
 	}
 }
 
-void UnitPainter::Discharge()
+void UnitPainter::Discharge(double Time)
 {
+	const BattleSettings& Options = Settings::Get();
+	const double Spin = Time * Options.TazerSpin * std::numbers::pi / 180;
 	DiscAt(0, 0, 7.1, 0x222b3a, 0x121c26);
 
 	for (int K = 0; K < 3; ++K)
 	{
-		const double Angle = 2 * K * std::numbers::pi / 3;
+		const double Angle = Spin + 2 * K * std::numbers::pi / 3;
 		const double X = std::cos(Angle);
 		const double Y = std::sin(Angle);
 		Stroke(11 * X, 11 * Y, 4 * X - 5 * Y, 4 * Y + 5 * X, 3.6, 0x465057);
@@ -408,9 +498,12 @@ void UnitPainter::Discharge()
 		Bolt(11 * X, 11 * Y, 1.6);
 	}
 
+	// The ball rises vertically while the three arms rotate beneath it.
+	const double Phase = std::fmod(Time * Options.TazerBounceHz, 1.0);
+	const double Lift = Options.TazerBounce * 4 * Phase * (1 - Phase);
 	DiscAt(0, 0, 5.9, 0xffface, 0xd78c31);
-	DiscAt(0, 0, 4.2, 0xfdfefe, 0x93c0d2);
-	DiscAt(-1, -1, 1.7, 0xffffff, 0xe1fdff);
+	DiscAt(0, -Lift, 4.2, 0xfdfefe, 0x93c0d2);
+	DiscAt(-1, -1 - Lift, 1.7, 0xffffff, 0xe1fdff);
 }
 
 void UnitPainter::Emitter(int Type, double Time)
@@ -538,12 +631,14 @@ void UnitPainter::Emitter(int Type, double Time)
 
 void UnitPainter::Flash(double X, double Y, double Age)
 {
-	if (Age < 0 || Age >= 0.11)
+	const double Duration = Settings::Get().MuzzleDuration;
+
+	if (Age < 0 || Age >= Duration)
 	{
 		return;
 	}
 
-	const double Energy = 1 - Age / 0.11;
+	const double Energy = 1 - Age / Duration;
 	Canvas->AddCircleFilled(Point(X, Y), static_cast<float>(Scale * 5 * Energy), Color(0xffb234, 112));
 	Canvas->AddCircleFilled(Point(X, Y), static_cast<float>(Scale * 2.3 * Energy), Color(0xffffc2, 232));
 }
@@ -1247,9 +1342,9 @@ void Stage::AnimateTower(const Tower& Gun, double A, double B, double Time)
 	// receiver, so its ports align with the combat model's muzzle positions.
 	const bool Fused = Gun.Type == 15 && Gun.ComboId >= 0 && Gun.ComboId < static_cast<int>(Combat::Recipes().size());
 	const int Type = Fused ? Combat::Recipes()[Gun.ComboId].Color : Gun.Type;
-	const double Age = Gun.Shots > 0 || Gun.Combos > 0 ? Time - Gun.LastShot : -1;
+	const double Age = Gun.Shots > 0 || Gun.Combos > 0 ? (Game.IsFiringFrame(Gun) ? 0.0 : Time - Gun.LastShot) : -1;
 	const int Chamber = (Gun.Shots + Gun.Combos + 3) % 4;
-	UnitPainter Painter(Canvas, Pixel(A, B), Ratio, Gun.Angle, Gun.Enabled ? 255 : 145);
+	UnitPainter Painter(Canvas, Pixel(A, B), Ratio, Game.DisplayAngle(Gun), Gun.Enabled ? 255 : 145);
 	Painter.Draw(Type, Time, Age, Chamber, Fused);
 }
 
@@ -1261,6 +1356,11 @@ void Stage::DrawTurret(
 		UnitPainter Painter(Canvas, Pixel(A, B), Size * Ratio, Angle, static_cast<int>(Tint >> IM_COL32_A_SHIFT));
 		Painter.Draw(Type, Time, Fire, Chamber);
 	}
+}
+
+void Stage::ProbeTowers()
+{
+	UnitPainter::ProbeTowers(Canvas);
 }
 
 void EnemySprite::Paint(ImDrawList* List) const

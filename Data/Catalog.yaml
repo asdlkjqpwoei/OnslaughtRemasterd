@@ -1,0 +1,745 @@
+# Shared defaults for combat and the mod editor. Keys are part of the mod file format.
+# Upgrade rows are [cost, amount]. Wave curves use [wave, growth]. Timers below are milliseconds.
+# Id selects the weapon behavior. MergePriority sets the order for the standalone combiner.
+# Native overrides preserve differences between the original game and its mod defaults.
+
+GameSettings:
+  Label: ModGroup.GameSettings
+  Fields:
+    attacker_hp_rate_easy: [[1, 1.3], [10, 1.2], [30, 1.15], [40, 1.1], [60, 1.09], [80, 1.05], [100, 1.04], [120, 1.03], [200, 1.02]]
+    attacker_hp_rate_medium: [[1, 1.3], [10, 1.2], [20, 1.25], [30, 1.15], [40, 1.1], [60, 1.09], [80, 1.05], [100, 1.04], [120, 1.03], [200, 1.02]]
+    attacker_hp_rate_hard: [[1, 1.4], [10, 1.3], [30, 1.2], [40, 1.1], [60, 1.05], [100, 1.04], [120, 1.03], [200, 1.02]]
+    attacker_hp_rate_extreme: [[1, 1.125]]
+    attacker_speed_easy: 60
+    attacker_speed_medium: 60
+    attacker_speed_hard: 80
+    attacker_speed_extreme: 80
+    wave_size: 10
+    wave_spacing: 20000
+    attacker_spacing: 850
+    attacker_energy: 10
+    attacker_upgrade_rate: 1.125
+    starting_cash_easy: 30
+    starting_cash_medium: 30
+    starting_cash_hard: 30
+    starting_cash_extreme: 30
+    starting_cash_sandbox: 100000
+    starting_cash_sandbox2: 1000000
+
+TurretBlue:
+  Label: ModGroup.TurretBlueCannon
+  Id: 0
+  Title: Tower.Cannon
+  Muzzle: 26
+  NativeDamageLevels: {8: 18400}
+  Fields:
+    turret_cost: 10
+    weapon_damage: 15
+    weapon_range: 130
+    weapon_rate: 88
+    weapon_poison: 0
+    weapon_rotate: 270
+    weapon_must_face: 1
+    upgrade_damage: [[20, 30], [50, 60], [100, 150], [250, 400], [600, 1200], [1000, 3100], [1100, 8500], [1200, 19400], [1500, 46000]]
+    upgrade_range: [[30, 140], [100, 150], [200, 165], [500, 180], [950, 220]]
+    upgrade_rate: [[50, 110], [150, 125], [300, 140], [450, 160], [950, 180], [1000, 200], [1450, 240]]
+    freak_capable: 1
+    freak_available: 0
+    freak_length: 5000
+    freak_space: 80000
+    freak_damage_mult: 3
+    freak_range_mult: 0
+    freak_rate_mult: 4
+    freak_level_damage: 4
+    freak_level_range: 0
+    freak_level_rate: 4
+    modify_possible: 1
+    combo_capable: 0
+    combo_never: 0
+
+TurretGreen:
+  Label: ModGroup.TurretGreenLaser
+  Id: 1
+  Title: Tower.Laser
+  Muzzle: 26.4
+  Fields:
+    turret_cost: 15
+    weapon_damage: 25
+    weapon_range: 100
+    weapon_rate: 60
+    weapon_poison: 0
+    weapon_rotate: 270
+    weapon_must_face: 1
+    upgrade_damage: [[20, 50], [50, 120], [125, 400], [300, 1500], [700, 3900], [850, 9300], [950, 19500], [1000, 35000]]
+    upgrade_range: [[15, 110], [25, 125], [40, 140], [65, 160], [105, 180], [170, 205], [275, 230], [445, 255], [720, 285], [1100, 320]]
+    upgrade_rate: [[30, 65], [75, 70], [180, 80], [300, 90], [450, 105], [600, 120], [800, 135], [900, 160], [1000, 190]]
+    freak_capable: 0
+    freak_available: 0
+    freak_length: 5000
+    freak_space: 80000
+    freak_damage_mult: 3
+    freak_range_mult: 0
+    freak_rate_mult: 4
+    freak_level_damage: 4
+    freak_level_range: 0
+    freak_level_rate: 4
+    modify_possible: 1
+    combo_capable: 0
+    combo_never: 0
+
+TurretRed:
+  Label: ModGroup.TurretRedRocket
+  Id: 2
+  Title: Tower.Rocket
+  Muzzle: 13.3
+  Fields:
+    turret_cost: 20
+    weapon_damage: 50
+    weapon_range: 200
+    weapon_rate: 48
+    weapon_poison: 0
+    weapon_rotate: 270
+    weapon_must_face: 0
+    upgrade_damage: [[50, 120], [100, 350], [200, 800], [350, 1950], [650, 6050], [1200, 11500], [1300, 27000], [1500, 48900], [1500, 65000]]
+    upgrade_range: [[35, 210], [80, 220], [160, 230], [400, 250], [900, 275], [1100, 300], [1300, 325], [1500, 350]]
+    upgrade_rate: [[30, 60], [60, 70], [115, 85], [200, 100], [340, 115], [600, 135], [900, 155], [1050, 180], [1150, 210]]
+    freak_capable: 0
+    freak_available: 0
+    freak_length: 5000
+    freak_space: 80000
+    freak_damage_mult: 3
+    freak_range_mult: 0
+    freak_rate_mult: 4
+    freak_level_damage: 4
+    freak_level_range: 0
+    freak_level_rate: 4
+    modify_possible: 1
+    combo_capable: 0
+    combo_never: 0
+
+TurretYellow:
+  Label: ModGroup.TurretYellowTazer
+  Id: 3
+  Title: Tower.Tazer
+  Muzzle: 0
+  Fields:
+    turret_cost: 50
+    weapon_damage: 50
+    weapon_range: 70
+    weapon_rate: 60
+    weapon_poison: 1
+    weapon_rotate: 720
+    weapon_must_face: 0
+    upgrade_damage: [[40, 75], [80, 125], [190, 200], [300, 800], [600, 3500], [1000, 11000], [1100, 30000]]
+    upgrade_range: [[50, 75], [100, 85], [300, 105], [600, 130], [1000, 155]]
+    upgrade_rate: [[50, 70], [100, 80], [225, 90], [390, 100], [650, 120], [1100, 150], [1450, 180]]
+    freak_capable: 1
+    freak_available: 0
+    freak_length: 5000
+    freak_space: 80000
+    freak_damage_mult: 3
+    freak_range_mult: 0
+    freak_rate_mult: 4
+    freak_level_damage: 4
+    freak_level_range: 0
+    freak_level_rate: 4
+    modify_possible: 1
+    combo_capable: 0
+    combo_never: 0
+
+TurretRangeUp:
+  Label: ModGroup.ModifierRangeEnhancer
+  Id: 4
+  Title: Tower.Ranger
+  Muzzle: 0
+  Fields:
+    turret_unlock: 300
+    turret_available: 0
+    turret_cost: 2000
+    weapon_range: 80
+    upgrade_range: [[1500, 130]]
+    modify_up_damage: 0
+    modify_up_range: 100
+    modify_up_rate: 0
+    modify_up_damage_mult: 0
+    modify_up_range_mult: 0
+    modify_up_rate_mult: 0
+
+TurretDamageUp:
+  Label: ModGroup.ModifierDamageEnhancer
+  Id: 5
+  Title: Tower.Boom
+  Muzzle: 0
+  Fields:
+    turret_unlock: 450
+    turret_available: 0
+    turret_cost: 5000
+    weapon_range: 80
+    upgrade_range: [[1500, 130]]
+    modify_up_damage: 0
+    modify_up_range: 0
+    modify_up_rate: 0
+    modify_up_damage_mult: 0.4
+    modify_up_range_mult: 0
+    modify_up_rate_mult: 0
+
+TurretRateUpExchange:
+  Label: ModGroup.ModifierRateExchanger
+  Id: 6
+  Title: Tower.SpeedEx
+  Muzzle: 0
+  Fields:
+    turret_unlock: 550
+    turret_available: 0
+    turret_cost: 1200
+    weapon_range: 80
+    upgrade_range: [[1500, 130]]
+    modify_up_damage: 0
+    modify_up_range: 0
+    modify_up_rate: 0
+    modify_up_damage_mult: -0.4
+    modify_up_range_mult: -0.1
+    modify_up_rate_mult: 0.6
+
+TurretRangeUpExchange:
+  Label: ModGroup.ModifierRangeExchanger
+  Id: 7
+  Title: Tower.RangerEx
+  Muzzle: 0
+  Fields:
+    turret_unlock: 700
+    turret_available: 0
+    turret_cost: 1000
+    weapon_range: 80
+    upgrade_range: [[1500, 130]]
+    modify_up_damage: 0
+    modify_up_range: 100
+    modify_up_rate: 0
+    modify_up_damage_mult: 0
+    modify_up_range_mult: 0
+    modify_up_rate_mult: -0.25
+
+TurretRateUp:
+  Label: ModGroup.ModifierRateEnhancer
+  Id: 8
+  Title: Tower.Speed
+  Muzzle: 0
+  Fields:
+    turret_unlock: 850
+    turret_available: 0
+    turret_cost: 3000
+    weapon_range: 80
+    upgrade_range: [[1500, 130]]
+    modify_up_damage: 0
+    modify_up_range: 0
+    modify_up_rate: 0
+    modify_up_damage_mult: 0
+    modify_up_range_mult: 0
+    modify_up_rate_mult: 1.2
+
+TurretDamageUpBig:
+  Label: ModGroup.ModifierBigDamageEnhancer
+  Id: 9
+  Title: Tower.BigBang
+  Muzzle: 0
+  Fields:
+    turret_unlock: 1000
+    turret_available: 0
+    turret_cost: 8500
+    weapon_range: 80
+    upgrade_range: [[1500, 130]]
+    modify_up_damage: 0
+    modify_up_range: 0
+    modify_up_rate: 0
+    modify_up_damage_mult: 1
+    modify_up_range_mult: 0
+    modify_up_rate_mult: 0
+
+TurretDamageUpBigExchange:
+  Label: ModGroup.ModifierBigDamageExchanger
+  Id: 10
+  Title: Tower.BigBangEx
+  Muzzle: 0
+  Fields:
+    turret_unlock: 1100
+    turret_available: 0
+    turret_cost: 3500
+    weapon_range: 80
+    upgrade_range: [[1500, 130]]
+    modify_up_damage: 0
+    modify_up_range: 0
+    modify_up_rate: 0
+    modify_up_damage_mult: 1
+    modify_up_range_mult: -0.3
+    modify_up_rate_mult: -0.3
+
+TurretSniper:
+  Label: ModGroup.SuperTurretSniper
+  Id: 12
+  Title: Tower.Sniper
+  Muzzle: 34
+  Fields:
+    turret_unlock: 1300
+    turret_available: 0
+    turret_cost: 12000
+    weapon_damage: 3000000
+    weapon_range: 300
+    weapon_rate: 30
+    weapon_poison: 0
+    weapon_rotate: 90
+    upgrade_damage: [[5000, 7000000], [7500, 15000000], [10000, 55000000]]
+    upgrade_range: [[4000, 400], [4000, 500]]
+    upgrade_rate: [[5000, 45], [8000, 60]]
+    freak_capable: 0
+    freak_available: 0
+    freak_length: 5000
+    freak_space: 180000
+    freak_damage_mult: 3
+    freak_range_mult: 0
+    freak_rate_mult: 4
+    freak_level_damage: 3
+    freak_level_range: 2
+    freak_level_rate: 2
+    modify_possible: 0
+    weapon_must_face: 1
+
+TurretRailgun:
+  Label: ModGroup.SuperTurretRailgun
+  Id: 14
+  Title: Tower.Railgun
+  Muzzle: 27.5
+  Fields:
+    turret_unlock: 1500
+    turret_available: 0
+    turret_cost: 12000
+    weapon_damage: 4000000
+    weapon_range: 300
+    weapon_rate: 30
+    weapon_poison: 0
+    weapon_rotate: 90
+    upgrade_damage: [[5000, 9000000], [7500, 15000000], [10000, 25000000]]
+    upgrade_range: [[4000, 400], [4000, 500]]
+    upgrade_rate: [[5000, 60], [6000, 90]]
+    freak_capable: 0
+    freak_available: 0
+    freak_length: 5000
+    freak_space: 180000
+    freak_damage_mult: 3
+    freak_range_mult: 0
+    freak_rate_mult: 4
+    freak_level_damage: 3
+    freak_level_range: 2
+    freak_level_rate: 2
+    modify_possible: 0
+    weapon_must_face: 1
+
+TurretFusion:
+  Label: ModGroup.SuperTurretFusionCannon
+  Id: 13
+  Title: Tower.Fusion
+  Muzzle: 26
+  NativeDamage: 1000000
+  Extra:
+    freak_capable: 0
+    freak_available: 0
+  Fields:
+    turret_unlock: 1400
+    turret_available: 0
+    turret_cost: 12000
+    weapon_damage: 4000000
+    weapon_range: 300
+    weapon_rate: 30
+    weapon_poison: 0
+    weapon_rotate: 90
+    upgrade_damage: [[5000, 3000000], [7500, 10000000], [10000, 35000000]]
+    upgrade_range: [[4000, 400], [4000, 500]]
+    upgrade_rate: [[5000, 60], [8000, 90]]
+    freak_length: 5000
+    freak_space: 180000
+    freak_damage_mult: 3
+    freak_range_mult: 0
+    freak_rate_mult: 4
+    freak_level_damage: 3
+    freak_level_range: 2
+    freak_level_rate: 2
+    modify_possible: 0
+    weapon_must_face: 1
+
+TurretCombonly:
+  Label: ModGroup.UtilityCombonly
+  Id: 15
+  Title: Tower.Combonly
+  Muzzle: 0
+  Extra:
+    modify_possible: 1
+    weapon_must_face: 1
+    weapon_range: 300
+    weapon_rate: 250
+    weapon_rotate: 270
+  Fields:
+    turret_unlock: 1600
+    turret_available: 0
+    turret_cost: 5000
+
+TurretTargeter:
+  Label: ModGroup.UtilityTargeter
+  Id: 11
+  Title: Tower.Targeter
+  Muzzle: 11.5
+  Extra:
+    modify_possible: 1
+    weapon_must_face: 1
+    weapon_range: 120
+    upgrade_range: [[250, 140], [350, 170], [500, 200], [700, 230]]
+    weapon_rate: 240
+    weapon_rotate: 360
+  Fields:
+    turret_unlock: 1200
+    turret_available: 0
+    turret_cost: 1400
+
+Combo_clusterbomb:
+  Label: ModGroup.ComboClusterbomb
+  Id: 8
+  MergePriority: 19
+  Title: Combo.ClusterBomb
+  Color: 0
+  Counts: [1, 0, 1, 0]
+  Extra:
+    radius: 50
+  Fields:
+    recharge: 5000
+    bullet_damage: 5000000
+    cluster_damage: 3300000
+    cluster_qty: 6
+    cluster_holding: 1
+    blast_damage: 7000000
+
+Combo_sparky_clusterbomb:
+  Label: ModGroup.ComboSparkyClusterbomb
+  Id: 5
+  MergePriority: 7
+  Title: Combo.SparkyClusterBomb
+  Color: 0
+  Counts: [1, 0, 1, 1]
+  Extra:
+    radius: 50
+  Fields:
+    recharge: 5000
+    bullet_damage: 5500000
+    cluster_damage: 800000
+    cluster_qty: 8
+    cluster_holding: 1
+    blast_damage: 4700000
+
+Combo_big_clusterbomb:
+  Label: ModGroup.ComboBigClusterbomb
+  Id: 3
+  MergePriority: 14
+  Title: Combo.BigClusterBomb
+  Color: 0
+  Counts: [1, 0, 2, 0]
+  Extra:
+    radius: 95
+  Fields:
+    recharge: 6200
+    bullet_damage: 8000000
+    cluster_damage: 4500000
+    cluster_qty: 10
+    cluster_holding: 1
+    blast_damage: 8000000
+
+Combo_big_sparky_clusterbomb:
+  Label: ModGroup.ComboBigSparkyClusterbomb
+  Fields:
+    recharge: 6200
+    bullet_damage: 6000000
+    cluster_damage: 15000
+    cluster_qty: 12
+    cluster_holding: 1
+    blast_damage: 5000000
+
+Combo_laser_clusterbomb:
+  Label: ModGroup.ComboLaserClusterbomb
+  Id: 6
+  MergePriority: 11
+  Title: Combo.LaserClusterBomb
+  Color: 0
+  Counts: [1, 1, 1, 0]
+  Extra:
+    radius: 80
+  Fields:
+    recharge: 10000
+    bullet_damage: 2000000
+    cluster_damage: 2000000
+    cluster_qty: 5
+    cluster_holding: 1
+    cluster_laser_damage: 700000
+    blast_damage: 4000000
+
+Combo_big_laser_clusterbomb:
+  Label: ModGroup.ComboBigLaserClusterbomb
+  Id: 2
+  MergePriority: 5
+  Title: Combo.BigLaserClusterBomb
+  Color: 0
+  Counts: [1, 1, 2, 0]
+  Extra:
+    radius: 95
+  Fields:
+    recharge: 11400
+    bullet_damage: 4000000
+    cluster_qty: 5
+    cluster_laser_damage: 900000
+    cluster_holding: 1
+    cluster_damage: 2000000
+    blast_damage: 6000000
+
+Combo_landmine:
+  Label: ModGroup.ComboLandmine
+  Id: 9
+  MergePriority: 20
+  Title: Combo.Landmine
+  Color: 0
+  Counts: [2, 0, 0, 0]
+  Extra:
+    radius: 50
+  Fields:
+    recharge: 7000
+    bullet_damage: 10000000
+    blast_damage: 9000000
+
+Combo_big_landmine:
+  Label: ModGroup.ComboBigLandmine
+  Id: 7
+  MergePriority: 16
+  Title: Combo.BigLandmine
+  Color: 0
+  Counts: [2, 0, 1, 0]
+  Extra:
+    radius: 95
+  Fields:
+    recharge: 7000
+    bullet_damage: 9000000
+    blast_damage: 15000000
+
+Combo_sparky_landmine:
+  Label: ModGroup.ComboSparkyLandmine
+  Id: 4
+  MergePriority: 15
+  Title: Combo.SparkyLandmine
+  Color: 0
+  Counts: [2, 0, 0, 1]
+  Extra:
+    radius: 50
+    cluster_damage: 1000000
+  Fields:
+    recharge: 7000
+    bullet_damage: 9000000
+    blast_damage: 15000000
+    cluster_qty: 8
+
+Combo_big_cluster_landmine:
+  Label: ModGroup.ComboBitClusterLandmine
+  Id: 1
+  MergePriority: 2
+  Title: Combo.BigClusterLandmine
+  Color: 0
+  Counts: [2, 0, 2, 0]
+  Extra:
+    radius: 95
+  Fields:
+    recharge: 8000
+    bullet_damage: 9000000
+    cluster_qty: 10
+    cluster_holding: 1
+    cluster_damage: 4500000
+    blast_damage: 15000000
+
+Combo_big_laser_cluster_landmine:
+  Label: ModGroup.ComboBigLaserClusterLandmine
+  Id: 0
+  MergePriority: 1
+  Title: Combo.BigLaserClusterLandmine
+  Color: 0
+  Counts: [2, 1, 2, 0]
+  Extra:
+    radius: 95
+  Fields:
+    recharge: 10800
+    bullet_damage: 7000000
+    cluster_laser_damage: 1000000
+    cluster_qty: 10
+    cluster_holding: 1
+    cluster_damage: 2000000
+    blast_damage: 9000000
+
+Combo_bfg:
+  Label: ModGroup.ComboBFG
+  Id: 11
+  MergePriority: 9
+  Title: Combo.BFG
+  Color: 1
+  Counts: [1, 1, 1, 0]
+  Extra:
+    radius: 95
+  Fields:
+    recharge: 9000
+    bullet_damage: 5800000
+    blast_damage: 7500000
+    laser_damage: 4200000
+    laser_range: 250
+    laser_rate: 180
+    move_speed: 60
+
+Combo_tazer_bfg:
+  Label: ModGroup.ComboTazerBFG
+  Id: 19
+  MergePriority: 10
+  Title: Combo.TazerBFG
+  Color: 3
+  Counts: [1, 0, 1, 1]
+  Extra:
+    radius: 95
+  Fields:
+    recharge: 9000
+    bullet_damage: 5800000
+    blast_damage: 7500000
+    laser_damage: 4200000
+    laser_range: 250
+    laser_rate: 180
+    move_speed: 60
+
+Combo_rocket_bfg:
+  Label: ModGroup.ComboRocketBFG
+  Id: 10
+  MergePriority: 4
+  Title: Combo.RocketBFG
+  Color: 1
+  Counts: [1, 1, 2, 0]
+  Extra:
+    radius: 95
+  Fields:
+    recharge: 9000
+    bullet_damage: 6500000
+    blast_damage: 7500000
+    laser_damage: 4500000
+    laser_range: 250
+    laser_rate: 180
+    rocket_damage: 2000000
+    move_speed: 60
+
+Combo_laser_rocket:
+  Label: ModGroup.ComboLaserRocket
+  Id: 16
+  MergePriority: 18
+  Title: Combo.LaserRocket
+  Color: 2
+  Counts: [0, 1, 1, 0]
+  Extra:
+    laser_rate: 120
+  Fields:
+    recharge: 3000
+    bullet_damage: 2000000
+    laser_damage: 2000000
+    laser_range: 200
+    move_speed: 100
+    laserblast_damage: 1000000
+    laserblast_qty: 6
+    laserblast_range: 300
+
+Combo_tazer_rocket:
+  Label: ModGroup.ComboTazerRocket
+  Id: 15
+  MergePriority: 17
+  Title: Combo.TazerRocket
+  Color: 2
+  Counts: [0, 0, 1, 1]
+  Extra:
+    laser_rate: 120
+  Fields:
+    recharge: 3000
+    bullet_damage: 2000000
+    laser_damage: 2000000
+    laser_range: 200
+    move_speed: 100
+
+Combo_poison_rocket:
+  Label: ModGroup.ComboPoisonRocket
+  Id: 14
+  MergePriority: 8
+  Title: Combo.PoisonGas
+  Color: 2
+  Counts: [1, 1, 1, 0]
+  Extra:
+    radius: 95
+  Fields:
+    recharge: 5000
+    bullet_damage: 1000
+    blast_damage: 100
+    move_speed: 150
+
+Combo_nuke:
+  Label: ModGroup.ComboNuke
+  Id: 12
+  MergePriority: 13
+  Title: Combo.Nuke
+  Color: 2
+  Counts: [2, 0, 1, 0]
+  Extra:
+    radius: 125
+  Fields:
+    recharge: 7400
+    bullet_damage: 9000000
+    blast_damage: 60000000
+    move_speed: 150
+
+Combo_blackhole:
+  Label: ModGroup.ComboBlackHole
+  Id: 17
+  MergePriority: 12
+  Title: Combo.BlackHole
+  Color: 3
+  Counts: [0, 1, 0, 3]
+  Extra:
+    placement_range: 90
+  Fields:
+    recharge: 20000
+    blackhole_radius: 120
+    blackhole_duration: 3000
+    blackhole_eject: 0
+
+Combo_shockwave:
+  Label: ModGroup.ComboShockwave
+  Id: 18
+  MergePriority: 6
+  Title: Combo.Shockwave
+  Color: 3
+  Counts: [1, 1, 0, 2]
+  Extra:
+    radius: 100
+  Fields:
+    recharge: 9000
+    bullet_damage: 1000000
+    bullet_poison: 100
+    blast_damage: 1000000
+    blast_poison: 75
+
+Combo_napalm:
+  Label: ModGroup.ComboNapalm
+  Id: 13
+  MergePriority: 3
+  Title: Combo.Napalm
+  Color: 2
+  Counts: [1, 0, 2, 1]
+  Extra:
+    radius: 35
+    move_speed: 250
+    flame_damage: 1000000
+  Fields:
+    recharge: 6500
+    bullet_damage: 2000000
+    blast_damage: 2500000
+    napalm_quantity: 16
+    napalm_timing: 75
+    napalm_jit: 30

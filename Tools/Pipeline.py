@@ -4,6 +4,7 @@
 # ///
 """Run the repository's own CMake presets. Only Audit and Package use scratch copies."""
 import argparse
+import csv
 import datetime
 import hashlib
 import json
@@ -171,6 +172,50 @@ def Doctor():
     Require(Profile["SchemaVersion"] == 1 and set(Profile["Configurations"]) == {"Debug", "Release"}, "Invalid profile")
     return Formatter
 
+def CheckGameData():
+    Data = Root / "Data"
+    Keys = set()
+    Lookup = set()
+    Slots = re.compile(r"#|\{[^{}]*\}")
+
+    with (Data / "Strings.csv").open(encoding="utf-8", newline="") as Stream:
+        Table = csv.reader(Stream, strict=True)
+        Require(next(Table, []) == ["Key", "Source", "English", "Chinese"], "Invalid Strings.csv header")
+
+        for Row in Table:
+            Require(len(Row) == 4 and all(Cell.strip() for Cell in Row), f"Invalid Strings.csv row {Table.line_num}")
+            Key, Source, English, Chinese = Row
+            Require(Key not in Lookup and Source not in Lookup and Key != Source, f"Duplicate string {Key}")
+            Require(Slots.findall(Source) == Slots.findall(English) == Slots.findall(Chinese),
+                    f"Placeholder mismatch in {Key}")
+            Keys.add(Key)
+            Lookup.update((Key, Source))
+
+    Require(Keys, "Empty Strings.csv")
+    References = set()
+    Literal = re.compile(r'"([A-Z][A-Za-z0-9]+\.[A-Z][A-Za-z0-9_.-]*)"')
+
+    for Source in (Root / "app").glob("*.cpp"):
+        References.update(Literal.findall(Source.read_text(encoding="utf-8")))
+
+    for Name in ("Catalog", "Fields", "Levels"):
+        Text = (Data / (Name + ".yaml")).read_text(encoding="utf-8")
+        References.update(re.findall(r"\b[A-Z][A-Za-z0-9]+\.[A-Z][A-Za-z0-9_.-]*", Text))
+
+    Require(References <= Keys, f"Undefined Strings.csv keys {sorted(References - Keys)}")
+    Summary["strings"] = {"entries": len(Keys), "referencedKeys": len(References)}
+
+def CheckSolution(Directory):
+    Solution = Directory / Profile["VisualStudioEntry"]
+    Require(Solution.is_file(), "Visual Studio entry missing")
+    Require(list(Solution.parent.glob("*.slnx")) == [Solution], "Expected a single Visual Studio solution")
+    Tree = Xml.parse(Solution)
+    Projects = [Item.get("Path") for Item in Tree.findall(".//Project")]
+    Configs = [Item.get("Name") for Item in Tree.findall("Configurations/BuildType")]
+    Require(Projects == ["Onslaught2.vcxproj", "Onslaught2Test.vcxproj"], f"Unexpected projects {Projects}")
+    Require(Configs == ["Debug", "Release"], f"Unexpected configurations {Configs}")
+    return Solution
+
 def Verify(Directory, Config):
     Plan = Profile["Configurations"][Config]
     Binary = BinaryDirectory(Directory)
@@ -190,6 +235,7 @@ def Verify(Directory, Config):
         Execute(Directory, Config + "-CTest", ["ctest", "--preset", Plan["TestPreset"], "--no-tests=error",
                                                "--output-on-failure", "--output-junit", Junit])
 
+    CheckSolution(Directory)
     Require((Directory / Profile["NativeApp"].format(config=Config)).is_file(), "Missing native application")
     Require(Junit.exists() and Junit.stat().st_mtime_ns >= Start, f"Missing current {Junit.name}")
     shutil.copyfile(Junit, Report / Junit.name)
@@ -225,7 +271,7 @@ def Allowed(Relative):
                 set(Segments) & {"docs", "notice.md", ".pipeline", ".git", ".vs", "cmakeuserpresets.json",
                                  "settings.yaml", "__pycache__", "cache", ".env", "node_modules"} or
                 Relative.suffix.lower() in {".ohcache", ".ohvehicles", ".pkg", ".pyc", ".pdb"} or
-                Relative.name.lower().endswith("tests.exe"))
+                Relative.name.lower().endswith(("test.exe", "tests.exe")))
 
 def CheckZip(PathName, Source):
     with zipfile.ZipFile(PathName) as Archive:
@@ -444,6 +490,7 @@ def Main():
         Formatter = Doctor()
 
         if Options.Action in ("Audit", "Check", "Indent", "Package"):
+            CheckGameData()
             Findings = InspectSources(Root, Profile, Inputs(), Formatter, FixIndent=Options.Action == "Indent")
             Save(Report / "Style.json", Findings)
             Summary["style"] = {Key: Findings[Key] for Key in ("files", "cpp", "errors", "review")}
@@ -451,9 +498,11 @@ def Main():
 
         if Options.Action == "Open":
             Execute(Root, "Configure", ["cmake", "--preset", Profile["ConfigurePreset"]])
-            Solution = Root / Profile["VisualStudioEntry"]
-            Require(Solution.is_file(), "Visual Studio entry missing")
-            os.startfile(Solution)
+            if Summary["versions"]["cmake"].startswith("cmake version 4.2."):
+                Execute(Root, "Solution", ["cmake", "-DBuildRoot=" + str(BinaryDirectory(Root)),
+                                           "-P", Root / "cmake/Solution.cmake"])
+
+            os.startfile(CheckSolution(Root))
         elif Options.Action == "Verify":
             Verify(Root, Options.Config)
         elif Options.Action in ("Package", "Audit"):

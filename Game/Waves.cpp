@@ -1,4 +1,5 @@
 #include "Session.h"
+#include "Settings.h"
 #include "Random.h"
 
 #include "FrameClock.h"
@@ -35,12 +36,12 @@ bool Session::SendWave()
 	const Challenge& Goal = Rules.Goal;
 	const int Count = Custom ? Goal.Sizes[Index % Goal.Sizes.size()] : Size;
 	const double Pace = Custom ? Goal.Speeds[Index % Goal.Speeds.size()] : Speed;
-	const double Weight = 10.0 / Count;
+	const BattleSettings& Options = Settings::Get();
+	const double Weight = Options.WaveWeight / Count;
 	const int Reward = static_cast<int>(std::min(1e9, std::round(State.Wave * Weight)));
-	const double Scale = 1.0 + 0.06 * (Weight - 1.0);
+	const double Scale = 1.0 + Options.ScalePerWeight * (Weight - 1.0);
 	LastWave = State.Time;
-	constexpr double First = 0.200;
-	Waves.push_back({State.Wave, Count, Reward, Energy * Weight, Pace, Scale, LastWave + First});
+	Waves.push_back({State.Wave, Count, Reward, Energy * Weight, Pace, Scale, LastWave + Options.FirstSpawnDelay});
 
 	return true;
 }
@@ -155,46 +156,38 @@ void Session::ConfigureWaves()
 	const bool Super = Rules.Mode == GameMode::SuperSandbox;
 	const bool Sandbox = Rules.Mode == GameMode::Sandbox;
 	const std::string Wallet = Super ? "sandbox2" : Sandbox ? "sandbox" : Rank;
-	const double Initial = Mod("GameSettings.starting_cash_" + Wallet, Super ? 1000000 : Sandbox ? 100000 : 30);
+	const double Initial = Mod("GameSettings.starting_cash_" + Wallet, 0);
 	State.Cash = Rules.Mode == GameMode::Challenge ? Rules.Goal.Cash : static_cast<int>(std::clamp(Initial, 0.0, 1e9));
 
 	Waves.clear();
 	LastWave = 0;
 	NextCheck = 0;
-	Energy = std::clamp(Mod("GameSettings.attacker_energy", 10), 0.001, 1e300);
-	Growth = std::max(0.001, Mod("GameSettings.attacker_upgrade_rate", 1.3));
-	Speed = std::max(0.01, Mod("GameSettings.attacker_speed_" + Rank, Rules.Rank >= Difficulty::Hard ? 80 : 60));
-	Size = static_cast<int>(std::clamp(Mod("GameSettings.wave_size", 10), 1.0, 1e6));
-	Spacing = std::max(0.001, Mod("GameSettings.attacker_spacing", 850) * 0.001);
-	SetWaves(Mod("GameSettings.wave_spacing", Rules.WaveInterval * 1000) * 0.001, Rules.Follow);
+	Energy = std::clamp(Mod("GameSettings.attacker_energy", 0), 0.001, 1e300);
+	Growth = State.Mods.contains("GameSettings.attacker_upgrade_rate")
+		? std::max(0.001, Mod("GameSettings.attacker_upgrade_rate", 0))
+		: Settings::Get().InitialGrowth;
+	Speed = std::max(0.01, Mod("GameSettings.attacker_speed_" + Rank, 0));
+	Size = static_cast<int>(std::clamp(Mod("GameSettings.wave_size", 0), 1.0, 1e6));
+	Spacing = std::max(0.001, Mod("GameSettings.attacker_spacing", 0) * 0.001);
 
-	std::vector<std::pair<int, double>> Curve = {
-		{1, 1.3}, {10, 1.2}, {30, 1.15}, {40, 1.1}, {60, 1.09}, {80, 1.05}, {100, 1.04}, {120, 1.03}, {200, 1.02}};
-
-	if (Rules.Rank == Difficulty::Medium)
+	if (State.Mods.contains("GameSettings.wave_spacing"))
 	{
-		Curve.insert(Curve.begin() + 2, {20, 1.25});
+		SetWaves(Mod("GameSettings.wave_spacing", Rules.WaveInterval * 1000) * 0.001, Rules.Follow);
 	}
-	else if (Rules.Rank == Difficulty::Hard)
+	else
 	{
-		Curve = {{1, 1.4}, {10, 1.3}, {30, 1.2}, {40, 1.1}, {60, 1.05}, {100, 1.04}, {120, 1.03}, {200, 1.02}};
-	}
-	else if (Rules.Rank == Difficulty::Extreme)
-	{
-		Curve = {{1, 1.125}};
+		SetWaves(Rules.WaveInterval, Rules.Follow);
 	}
 
 	Rates.clear();
 	const std::string Prefix = "GameSettings.attacker_hp_rate_" + Rank + ".";
-	const int Count =
-		static_cast<int>(std::clamp(Mod(Prefix + "count", static_cast<double>(Curve.size())), 0.0, 4096.0));
+	const int Count = static_cast<int>(std::clamp(Mod(Prefix + "count", 0), 0.0, 4096.0));
 
 	for (int Index = 0; Index < Count; ++Index)
 	{
 		const std::string Suffix = std::to_string(Index);
-		const bool Existing = Index < static_cast<int>(Curve.size());
-		const double WaveNumber = Mod(Prefix + "wave." + Suffix, Existing ? Curve[Index].first : 0);
-		const double Rate = Mod(Prefix + "rate." + Suffix, Existing ? Curve[Index].second : 0);
+		const double WaveNumber = Mod(Prefix + "wave." + Suffix, 0);
+		const double Rate = Mod(Prefix + "rate." + Suffix, 0);
 
 		if (WaveNumber >= 1 && WaveNumber <= std::numeric_limits<int>::max() && Rate > 0)
 		{

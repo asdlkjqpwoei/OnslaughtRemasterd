@@ -38,7 +38,7 @@ struct PlayerSettings
 {
 	std::string Quality = "high";
 	int TimeScale = 100;
-	double WaveSpace = 20;
+	double WaveSpace = Settings::WaveInterval();
 	bool WaveFollow = false;
 	bool WaveRemember = false;
 	bool Sound = true;

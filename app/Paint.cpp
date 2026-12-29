@@ -58,7 +58,7 @@ void Stage::Box(double A, double B, double W, double H, ImU32 Color, double R)
 }
 
 void Stage::Button(
-	double A, double B, double W, double H, const std::string& Label, int Code, bool Accent, bool Enabled)
+	double A, double B, double W, double H, const std::string& Label, int Code, bool Accent, bool Enabled, bool Literal)
 {
 	const bool Over = Enabled && Hover(A, B, W, H);
 	const ImU32 Fill = Accent ? (Over ? IM_COL32(255, 216, 134, 255) : Amber)
@@ -75,11 +75,12 @@ void Stage::Button(
 	}
 
 	const double Size = H >= 37 ? 17 : 14;
+	const std::string Caption = Literal ? Label : Localize(Label);
 
 	if (HomeTool || Wave || Code == 1)
 	{
 		const double Span =
-			Heavy->CalcTextSizeA(static_cast<float>(Size * Ratio), FLT_MAX, 0, Localize(Label).c_str()).x / Ratio;
+			Heavy->CalcTextSizeA(static_cast<float>(Size * Ratio), FLT_MAX, 0, Caption.c_str()).x / Ratio;
 		const double Space = (W - Span) / 2;
 		const double Icon = std::min(H * 0.49, Space - 10.0);
 
@@ -95,7 +96,15 @@ void Stage::Button(
 		}
 	}
 
-	Text(A + W / 2, B + (H - Size) / 2 - 1, Size, Label, Enabled ? (Accent ? Ink : Paper) : Muted, true, W - 10, true);
+	Text(A + W / 2,
+		B + (H - Size) / 2 - 1,
+		Size,
+		Caption,
+		Enabled ? (Accent ? Ink : Paper) : Muted,
+		true,
+		W - 10,
+		true,
+		true);
 
 	if (Enabled)
 	{
@@ -209,7 +218,8 @@ void Stage::Text(double A,
 
 void Stage::Turret(int Type, double A, double B, double Scale, double Angle, ImU32 Tint)
 {
-	DrawTurret(Type, A, B, Scale, Angle, Tint, Elapsed, -1, 0);
+	const double Time = Screen == Page::Battle ? Game.DisplayTime() : Elapsed;
+	DrawTurret(Type, A, B, Scale, Angle, Tint, Time, -1, 0);
 }
 
 void Stage::Header(const std::string& Label)
@@ -219,14 +229,14 @@ void Stage::Header(const std::string& Label)
 	Line(28, 68, 99, 68, Mint, 2.1);
 	Line(102, 68, 114, 68, Mint, 2.1);
 	Line(117, 68, 123, 68, Mint, 2.1);
-	Button(828, 18, 84, 32, "Back", 1);
+	Button(828, 18, 84, 32, "Menu.Back", 1);
 }
 
 void Stage::Home()
 {
 	DrawFront();
-	Button(838, 20, 78, 31, IsChinese() ? "English" : (HasChinese ? "中文" : "EN"), 5, false, HasChinese);
-	Text(470, 31, 13, "AREA 51    /    DEFENSE COMMAND", Mint, true, 340, true);
+	Button(838, 20, 78, 31, HasChinese ? "Menu.SwitchLanguage" : "Menu.EN", 5, false, HasChinese);
+	Text(470, 31, 13, "Menu.Kicker", Mint, true, 340, true);
 	const double Word = Heavy->CalcTextSizeA(static_cast<float>(Ratio * 63), FLT_MAX, 0, "Onslaught").x / Ratio;
 	const double Number = Heavy->CalcTextSizeA(static_cast<float>(Ratio * 63), FLT_MAX, 0, "2").x / Ratio;
 	const double Start = 470 - (Word + Number + 13) / 2;
@@ -234,9 +244,9 @@ void Stage::Home()
 	Text(Start + Word + 13, 43, 63, "2", Amber, true);
 	Line(291, 132, 376, 132, Slate);
 	Line(564, 132, 649, 132, Slate);
-	Text(470, 122, 15, "Choose your operation", Muted, true, 175, true);
-	const char* Titles[] = {"Easy", "Medium", "Hard", "Extreme"};
-	const char* Labels[] = {"First line", "Standard", "Veteran", "Elite"};
+	Text(470, 122, 15, "Menu.ChooseYourOperation", Muted, true, 175, true);
+	const char* Titles[] = {"Menu.Easy", "Options.Medium", "Menu.Hard", "Menu.Extreme"};
+	const char* Labels[] = {"Menu.FirstLine", "Menu.Standard", "Menu.Veteran", "Menu.Elite"};
 
 	for (int I = 0; I < 4; ++I)
 	{
@@ -268,7 +278,7 @@ void Stage::Home()
 		Text(A + 14,
 			B + 35,
 			13,
-			Enabled ? (User.GetProgress().Completed[I] ? "Completed" : Labels[I]) : "2,000 kills to unlock",
+			Enabled ? (User.GetProgress().Completed[I] ? "Menu.Completed" : Labels[I]) : "Menu.ExtremeGoal",
 			Primary ? Ink : Muted,
 			false,
 			110);
@@ -287,25 +297,25 @@ void Stage::Home()
 	}
 
 	Line(290, 308, 650, 308, Slate);
-	Button(290, 325, 175, 37, "Quick tutorial", 14);
-	Button(475, 325, 175, 37, "Challenges", 15, false, User.Available("challenge"));
-	Button(290, 370, 175, 37, "Custom maps", 16);
-	Button(475, 370, 175, 37, "Sandbox", 17, false, User.Available("sandbox"));
-	Button(290, 415, 175, 37, "Mods", 18, Prefs.ModActive);
-	Button(475, 415, 175, 37, "My records", 19);
+	Button(290, 325, 175, 37, "Menu.QuickTutorial", 14);
+	Button(475, 325, 175, 37, "Options.Challenges", 15, false, User.Available("challenge"));
+	Button(290, 370, 175, 37, "Menu.CustomMaps", 16);
+	Button(475, 370, 175, 37, "Options.Sandbox", 17, false, User.Available("sandbox"));
+	Button(290, 415, 175, 37, "Menu.Mods", 18, Prefs.ModActive);
+	Button(475, 415, 175, 37, "Menu.MyRecords", 19);
 	Line(290, 469, 650, 469, Slate);
-	Button(290, 486, 114, 32, "Controls", 3);
-	Button(413, 486, 114, 32, "Combos", 4);
-	Button(536, 486, 114, 32, "Settings", 2);
+	Button(290, 486, 114, 32, "Battle.Controls", 3);
+	Button(413, 486, 114, 32, "Battle.Combos", 4);
+	Button(536, 486, 114, 32, "Battle.Settings", 2);
 	std::string Note = "Gaby Vanhegan     /     2350-gaby";
 
 	if (Hover(475, 325, 175, 37) && !User.Available("challenge"))
 	{
-		Note = "Open the tutorial to unlock challenges.";
+		Note = "Menu.OpenTheTutorialToUnlockChallenges";
 	}
 	else if (Hover(475, 370, 175, 37) && !User.Available("sandbox"))
 	{
-		Note = "Complete Medium to unlock Sandbox.";
+		Note = "Menu.CompleteMediumToUnlockSandbox";
 	}
 
 	Text(470, 534, 13, Note, Muted, false, 372, true);
@@ -316,7 +326,7 @@ void Stage::MapMenu()
 	const bool Local = Screen == Page::Workshop;
 	const std::vector<Level>& Maps = Local ? User.GetMaps() : Session::Maps();
 	const int Count = Local ? static_cast<int>(Maps.size()) : 12;
-	Header(Local ? "Custom maps" : "Choose a map");
+	Header(Local ? "Menu.CustomMaps" : "Menu.ChooseAMap");
 	std::string Label = RankName(Rules.Rank);
 
 	if (Rules.Mode == GameMode::Challenge)
@@ -325,30 +335,30 @@ void Stage::MapMenu()
 	}
 	else if (Rules.Mode == GameMode::Sandbox || Rules.Mode == GameMode::SuperSandbox)
 	{
-		Label = Rules.Mode == GameMode::Sandbox ? "Sandbox" : "Super sandbox";
+		Label = Rules.Mode == GameMode::Sandbox ? "Options.Sandbox" : "Options.SuperSandbox";
 	}
 
-	Text(28, 79, 17, Local ? "Saved on this device" : Label, Amber, true);
+	Text(28, 79, 17, Local ? "Menu.SavedOnThisDevice" : Label, Amber, true);
 
 	if (Local)
 	{
-		Button(607, 76, 143, 30, "Import JSON", 22);
-		Button(760, 76, 152, 30, "Create map", 23, true);
+		Button(607, 76, 143, 30, "Menu.ImportJSON", 22);
+		Button(760, 76, 152, 30, "Menu.CreateMap", 23, true);
 	}
 	else
 	{
-		Button(760, 76, 152, 30, "Custom maps", 16);
+		Button(760, 76, 152, 30, "Menu.CustomMaps", 16);
 
 		if ((Rules.Mode == GameMode::Sandbox || Rules.Mode == GameMode::SuperSandbox) && User.Available("sandbox2"))
 		{
-			Button(552, 76, 196, 30, "Switch sandbox tier", 21);
+			Button(552, 76, 196, 30, "Menu.SwitchSandboxTier", 21);
 		}
 	}
 
 	if (!Count)
 	{
-		Text(470, 247, 30, "Build your own route", Paper, true, 600, true);
-		Text(470, 291, 17, "Create a map here or import a local Onslaught map file.", Muted, false, 720, true);
+		Text(470, 247, 30, "Menu.BuildYourOwnRoute", Paper, true, 600, true);
+		Text(470, 291, 17, "Menu.ImportHint", Muted, false, 720, true);
 	}
 
 	for (int I = 0; I < 12 && I + Index * 12 < Count; ++I)
@@ -397,15 +407,15 @@ void Stage::MapMenu()
 
 		if (Local)
 		{
-			Button(A + 119, B + 103, 50, 26, "Edit", 120 + I);
+			Button(A + 119, B + 103, 50, 26, "Menu.Edit", 120 + I);
 			Button(A + 174, B + 103, 32, 26, "X", 140 + I);
 		}
 	}
 
 	if (Local)
 	{
-		Button(28, 548, 92, 25, "Previous", 24, false, Index > 0);
-		Text(470, 550, 14, "Select a map to play  /  Edit to move waypoints", Muted, false, 500, true);
-		Button(820, 548, 92, 25, "Next", 25, false, Count > 12 * (Index + 1));
+		Button(28, 548, 92, 25, "Weapon.Previous", 24, false, Index > 0);
+		Text(470, 550, 14, "Menu.EditHint", Muted, false, 500, true);
+		Button(820, 548, 92, 25, "Weapon.Next", 25, false, Count > 12 * (Index + 1));
 	}
 }

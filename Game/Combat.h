@@ -20,6 +20,7 @@ class Combat final
 	public:
 		Combat() = delete;
 
+		static double FacingAt(const Tower& Gun, double Time);
 		static std::string Name(int Type);
 		static double PreviewRange(const World& State, int Type, Vec Position, const Tower* Existing = nullptr);
 		static int Price(const World& State, int Type);
@@ -63,13 +64,18 @@ class Combat final
 
 		static void ApplyModifiers(const World& State, Tower& Gun);
 		static double Attribute(const World& State, const Tower& Gun, int Axis);
-		static double Mod(const World& State, const std::string& Key, double Fallback);
-		static double Stat(const World& State, int Type, const std::string& Field, double Fallback);
+		static double Mod(const World& State, const std::string& Key, double Fallback = 0);
+		static void RefreshSlow(Enemy& Unit);
+		static double Stat(const World& State, int Type, const std::string& Field, double Fallback = 0);
 
 		static double Bearing(Vec From, Vec To);
 		static double Distance(Vec From, Vec To);
 		static Vec FirePoint(const Tower& Gun);
 		static Vec Forward(Vec From, double Angle, double Amount);
+		static void MarkFire(Tower& Gun, double Time);
+		static void PlanTurn(Tower& Gun, double Destination, double Time, double Duration);
+		static double ScanPeriod(const Tower& Gun);
+		static void SetFacing(Tower& Gun, double Angle, double Time);
 		static bool Turn(double& Angle, double Destination, double Limit, double Tolerance = 1);
 		static double WeaponSine(double Angle);
 
@@ -77,10 +83,13 @@ class Combat final
 		static Tower* FindTower(World& State, int Id);
 		static Enemy* Pick(World& State, Vec Origin, double Range, const Tower* Gun = nullptr);
 
+		static bool Aim(Tower& Gun, const Enemy& Target, double Delta, double Time, bool Acquired);
 		static void Attack(World& State, Tower& Gun, Enemy& Target);
 		static void Charge(World& State, Tower& Gun, double Delta);
 		static void Fired(World& State, Tower& Gun, bool Combination = false);
 		static double Link(World& State, Tower& Gun, Vec Destination, double Initial = 0);
+		static double Relay(World& State, const Tower& Gun, Vec Destination, double Initial);
+		static void Shock(const World& State, Enemy& Target, double Bonus);
 		static void Update(World& State, Tower& Gun, double Delta);
 
 		static bool Combo(World& State, Tower& Gun, Enemy& Target);
@@ -92,6 +101,7 @@ class Combat final
 		static bool Fly(World& State, Round& Shot, double Delta);
 		static void Hit(World& State, int Owner, Enemy& Target, double Damage, double Poison = 0);
 		static void Ignite(World& State, Round& Flame);
+		static void LaunchRocket(World& State, const Tower& Gun, const Enemy* Target);
 		static bool Move(World& State, Round& Shot, double Delta);
 		static void Projectiles(World& State, double Delta, bool Motion);
 		static bool Pulse(World& State, Round& Shot, double Delta);

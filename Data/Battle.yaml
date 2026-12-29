@@ -1,0 +1,66 @@
+# Distances are in board pixels, times in simulation seconds.
+# A hit removes this fraction of base speed plus the tower's poison and charge bonuses.
+TazerSlowFraction: 0.25
+# Subsequent electric hits refresh only the remaining duration in seconds.
+TazerDuration: 1
+TazerChargeBonus: 0.03
+TazerChargeCost: 50
+TazerCapacity: 100
+TazerCapacityUpgrade: 10
+TazerRecharge: 10
+TazerRechargeUpgrade: 2
+TazerMaxPoison: 10
+MinimumSpeed: 5
+# Repeated gas hits refresh a single slow. Damage applies on each hit.
+PoisonDuration: 1
+PoisonSpeedDivisor: 2
+# Gradual recovery is for other effects such as shockwaves.
+SlowRecoveryPeriod: 1
+SlowRecoveryAmount: 2
+
+# Muzzle flash lifetime and the initial time spent facing the launch direction, in seconds.
+MuzzleDuration: 0.11
+MuzzleHold: 0.05
+# Idle rotation and electric tower spin in degrees per second, vertical travel, cycles per second.
+TargeterSpin: 90
+TazerSpin: 90
+TazerBounce: 2.5
+TazerBounceHz: 1.6
+
+# Secondary targets take this fraction of direct damage. The impact target is excluded.
+RocketRadius: 80
+RocketSplash: 0.5
+RocketDecay: 0.35
+RocketSpeed: 250
+RocketPorts: [-9.05, -3.05, 2.95, 9.05]
+
+LaserMultiplier: 1.25
+LaserDuration: 0.35
+ScanPeriod: 0.070
+FusionScanPeriod: 0.064
+FreakCostPerSecond: 250
+FreakWarmup: 3
+FreakFirstDelay: 60
+MinimumMultiplier: 0.2
+ComboRange: 70
+MergeDelay: 1.5
+MoveFade: 0.13
+RocketStock: 4
+RocketRangeLevel: 3
+RocketRateLevel: 3
+RocketTurn: 270
+RocketImpactDelay: 0.08
+CannonSpeed: 900
+
+# The initial growth is used when a mod supplies no first-wave curve point.
+InitialGrowth: 1.3
+FirstSpawnDelay: 0.2
+WaveWeight: 10
+ScalePerWeight: 0.06
+TutorialWaves: 50
+MoveCost: 500
+RefundPercent: 70
+CashAdditions: [1000, 10000, 100000]
+ModSteps: [1, 10, 100, 1000, 10000, 100000]
+ExtremeKills: 2000
+CompletionKills: 4000

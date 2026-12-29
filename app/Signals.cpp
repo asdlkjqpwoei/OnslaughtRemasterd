@@ -223,7 +223,7 @@ void Stage::DrawSignals(const World& State, Vec Origin, double Time)
 			const bool Warning = Item.Type == 20;
 			const ImU32 Hue = Warning ? Coral : Amber;
 			DrawPulse(From, Item.Radius + 1.4 * std::sin(Time * 12), Time * 0.38, Hue, 6);
-			Text(From.X, From.Y - 41, 10, Warning ? "!" : "FREAK", Hue, true, 72, true);
+			Text(From.X, From.Y - 41, 10, Warning ? "!" : "Notice.FREAK", Hue, true, 72, true);
 		}
 		else
 		{

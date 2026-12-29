@@ -2,6 +2,7 @@
 
 #include "FrameClock.h"
 #include "Model.h"
+#include "Settings.h"
 
 #include <cstdint>
 
@@ -48,6 +49,7 @@ struct TutorialPage
 	std::string Text;
 	std::string Target;
 	bool ShowNow = false;
+	int CashGrant = 0;
 };
 
 struct SessionRules
@@ -56,7 +58,7 @@ struct SessionRules
 	Difficulty Rank = Difficulty::Easy;
 	Challenge Goal;
 	ModValues Mods;
-	double WaveInterval = 20;
+	double WaveInterval = Settings::WaveInterval();
 	bool Follow = false;
 	unsigned Seed = 2350;
 };
@@ -88,6 +90,7 @@ class Session
 
 		inline const SessionRules& GetRules() const { return Rules; }
 
+		double DisplayAngle(const Tower& Gun) const;
 		Vec DisplayPosition(const Enemy& Unit) const;
 		Vec DisplayPosition(const World::Round& Shot) const;
 		double DisplayTime() const;
@@ -97,7 +100,11 @@ class Session
 
 		inline const World& GetWorld() const { return State; }
 
+		bool IsFiringFrame(const Tower& Gun) const;
+
 		inline bool IsPaused() const { return Paused; }
+
+		bool SetCash(int Value);
 
 		inline void SetProgress(const PlayerProgress& Value) { Progress = Value; }
 
@@ -111,6 +118,7 @@ class Session
 		int Build(int Type, Vec Position);
 		bool CanBuild(int Type, Vec Position) const;
 		bool CanMove(int TowerId, Vec Position) const;
+		bool CanSpend(int Cost) const;
 		const Tower* FindTower(int TowerId) const;
 		bool IsUnlocked(int Type) const;
 		bool Move(int TowerId, Vec Position);
@@ -177,14 +185,15 @@ class Session
 		bool FinishedSending = false;
 		int NextEnemy = 1;
 		int NextTower = 1;
-		double Energy = 10;
-		double Growth = 1.3;
-		double Speed = 60;
+		double Energy = 0;
+		double Growth = 0;
+		double Speed = 0;
 		double LastWave = 0;
 		FrameClock Clock;
+		double FrameStart = 0;
 		double NextCheck = 0;
-		double Spacing = 0.85;
-		int Size = 10;
+		double Spacing = 0;
+		int Size = 0;
 		std::map<int, double> Rates;
 		std::vector<Wave> Waves;
 		std::vector<Relocation> Moves;

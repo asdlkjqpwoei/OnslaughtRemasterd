@@ -1,8 +1,10 @@
 #include "Combat.h"
 #include "Random.h"
 #include "FrameClock.h"
+#include "Settings.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 // RailLaser tests the outline of a stroked path. Keep all screen coordinates in
@@ -214,6 +216,44 @@ int RailStroke::Project(double Value)
 	return static_cast<int>(std::round(std::trunc(Value * 20) / 5));
 }
 
+static bool CanHoldRockets(const Tower& Gun)
+{
+	const BattleSettings& Options = Settings::Get();
+	return Gun.Upgrades[1] >= Options.RocketRangeLevel && Gun.Upgrades[2] >= Options.RocketRateLevel;
+}
+
+bool Combat::Aim(Tower& Gun, const Enemy& Target, double Delta, double Time, bool Acquired)
+{
+	if (Gun.Type == 3)
+	{
+		return true;
+	}
+
+	const double Destination = Bearing(Gun.Pos, Target.Pos);
+	double Angle = Gun.Angle;
+	const bool Aligned = Turn(Angle, Destination, Gun.TurnSpeed * Delta);
+	const double Reload = std::max(0.0, Gun.NextShot - Time);
+	const double Period = ScanPeriod(Gun);
+	const double Remaining = std::abs(std::remainder(Destination - Angle, 360.0));
+	const double Slew = Gun.TurnSpeed > 0 ? Remaining / Gun.TurnSpeed : 0;
+
+	// Aim ahead to the actual bearing. Cover a larger arc faster if the next shot is due sooner.
+	double Duration = std::max(Period, Slew);
+
+	if (!Gun.MustFace || Slew <= Reload + FrameClock::Precision())
+	{
+		Duration = std::min(Duration, Reload);
+	}
+
+	// A loaded launcher acquiring an unexpected target gets one scan to make a large turn.
+	const bool Ready = Reload <= FrameClock::Precision();
+	const double Arc = std::abs(std::remainder(Destination - FacingAt(Gun, Time), 360.0));
+	const bool CatchUp = Acquired && Ready && !Aligned && !Gun.MustFace && Arc > Gun.TurnSpeed * Period;
+	PlanTurn(Gun, Destination, Time, CatchUp ? Period : Duration);
+	Gun.Angle = !Gun.MustFace && Ready && !CatchUp ? Destination : Angle;
+	return Aligned || (!Gun.MustFace && !CatchUp);
+}
+
 void Combat::Attack(World& State, Tower& Gun, Enemy& Target)
 {
 	if (State.Time + FrameClock::Precision() < Gun.NextShot || Target.Hp <= 0 ||
@@ -237,7 +277,7 @@ void Combat::Attack(World& State, Tower& Gun, Enemy& Target)
 	Fired(State, Gun);
 	const Vec Start = Gun.LastMuzzle;
 
-	if (Gun.Type == 0 || Gun.Type == 2)
+	if (Gun.Type == 0)
 	{
 		Round Shot;
 		Shot.Owner = Gun.Id;
@@ -245,19 +285,14 @@ void Combat::Attack(World& State, Tower& Gun, Enemy& Target)
 		Shot.Target = Target.Id;
 		Shot.Angle = Gun.Angle;
 		Shot.Damage = Gun.Damage;
+		Shot.Speed = Settings::Get().CannonSpeed;
 		Shot.Birth = State.Time;
-
-		if (Gun.Type == 2)
-		{
-			Shot.Type = Round::Kind::Rocket;
-			Shot.LaunchIndex = Gun.Shots;
-			Shot.Speed = 250;
-			Shot.Orbit = Gun.Upgrades[1] >= 3 && Gun.Upgrades[2] >= 3;
-			RollRocket(State, Shot);
-		}
-
 		Shot.PreviousPos = Shot.Pos;
 		State.Rounds.push_back(Shot);
+	}
+	else if (Gun.Type == 2)
+	{
+		LaunchRocket(State, Gun, &Target);
 	}
 	else if (Gun.Type == 14)
 	{
@@ -279,8 +314,15 @@ void Combat::Attack(World& State, Tower& Gun, Enemy& Target)
 
 		if (Gun.Type == 3)
 		{
-			Poison += Gun.Charge * 0.03;
-			Gun.Charge = std::max(0.0, Gun.Charge - 50);
+			const BattleSettings& Options = Settings::Get();
+
+			if (Poison > 0)
+			{
+				Shock(State, Target, Poison + Gun.Charge * Options.TazerChargeBonus);
+				Poison = 0;
+			}
+
+			Gun.Charge = std::max(0.0, Gun.Charge - Options.TazerChargeCost);
 		}
 		else if (Gun.Type == 13)
 		{
@@ -316,7 +358,10 @@ void Combat::Charge(World& State, Tower& Gun, double Delta)
 {
 	if (Gun.Type == 3)
 	{
-		Gun.Charge = std::min(100.0 + Gun.Upgrades[0] * 10, Gun.Charge + Delta * (10 + Gun.Upgrades[2] * 2));
+		const BattleSettings& Options = Settings::Get();
+		const double Capacity = Options.TazerCapacity + Gun.Upgrades[0] * Options.TazerCapacityUpgrade;
+		const double Recharge = Options.TazerRecharge + Gun.Upgrades[2] * Options.TazerRechargeUpgrade;
+		Gun.Charge = std::min(Capacity, Gun.Charge + Delta * Recharge);
 	}
 	else if (Gun.Type == 13)
 	{
@@ -337,7 +382,12 @@ void Combat::Charge(World& State, Tower& Gun, double Delta)
 		if (Donor)
 		{
 			++Gun.Charges;
-			Donor->Angle = Bearing(Donor->Pos, Gun.Pos);
+
+			if (Donor->Type != 3)
+			{
+				SetFacing(*Donor, Bearing(Donor->Pos, Gun.Pos), State.Time);
+			}
+
 			Fired(State, *Donor);
 			Gun.StoredDamage += Donor->Damage * 1.15;
 			Gun.StoredPoison += Donor->Poison * 1.15;
@@ -348,6 +398,7 @@ void Combat::Charge(World& State, Tower& Gun, double Delta)
 
 void Combat::Fired(World& State, Tower& Gun, bool Combination)
 {
+	MarkFire(Gun, State.Time);
 	Gun.LastShot = State.Time;
 	Gun.NextShot = State.Time + 60 / std::max(0.001, Gun.Rate);
 
@@ -371,10 +422,16 @@ void Combat::Fired(World& State, Tower& Gun, bool Combination)
 double Combat::Link(World& State, Tower& Gun, Vec Destination, double Initial)
 {
 	Fired(State, Gun);
+	return Relay(State, Gun, Destination, Initial);
+}
+
+double Combat::Relay(World& State, const Tower& Gun, Vec Destination, double Initial)
+{
+	const BattleSettings& Options = Settings::Get();
 	double Damage = Initial;
 	Group Donors;
 
-	// Reserve all neighbors before descending, so a cycle never contributes twice.
+	// Start every direct neighbor's cooldown before descending into a possible cycle.
 	for (Tower& Other : State.Towers)
 	{
 		if (&Other == &Gun || !Other.Enabled || Other.Type != 1 || Distance(Other.Pos, Gun.Pos) > Gun.Range)
@@ -385,35 +442,56 @@ double Combat::Link(World& State, Tower& Gun, Vec Destination, double Initial)
 		// An isolated relay passes the supplied input unchanged, even on a one-way link.
 		Damage = Gun.Damage;
 
-		if (Other.NextShot < State.Time)
+		// A target may enter or leave between the neighbor's scans. Keep its shot for any valid local target.
+		if (Other.NextShot <= State.Time + FrameClock::Precision() && Other.LastShot != State.Time &&
+			!Pick(State, Other.Pos, Other.Range, &Other))
 		{
-			Other.NextShot = State.Time;
+			SetFacing(Other, Bearing(Other.Pos, Gun.Pos), State.Time);
+			++Other.Assists;
+			Fired(State, Other);
 			Donors.push_back(&Other);
 		}
 	}
 
-	for (Tower* Donor : Donors)
+	for (const Tower* Donor : Donors)
 	{
-		Donor->Angle = Bearing(Donor->Pos, Gun.Pos);
-		++Donor->Assists;
-		Damage += 1.25 * Link(State, *Donor, Gun.Pos);
+		Damage += Options.LaserMultiplier * Relay(State, *Donor, Gun.Pos, 0);
 	}
 
 	if (Distance(Gun.Pos, Destination) > 0)
 	{
-		State.Effects.push_back({FirePoint(Gun), Destination, 1, State.Time, State.Time + 0.35});
+		State.Effects.push_back({Gun.LastMuzzle, Destination, 1, State.Time, State.Time + Options.LaserDuration});
 	}
 
 	return Damage;
+}
+
+void Combat::Shock(const World& State, Enemy& Target, double Bonus)
+{
+	if (Target.Speed <= 0 || Target.Captured || Target.Hp <= 0)
+	{
+		return;
+	}
+
+	const BattleSettings& Options = Settings::Get();
+
+	if (Target.TazerPenalty == 0)
+	{
+		Target.TazerPenalty = Target.Speed * Options.TazerSlowFraction + Bonus;
+		RefreshSlow(Target);
+	}
+
+	Target.TazerUntil = State.Time + Options.TazerDuration;
 }
 
 void Combat::Update(World& State, Tower& Gun, double Delta)
 {
 	Charge(State, Gun, Delta);
 	Enemy* Target = Pick(State, Gun.Pos, Gun.Range, &Gun);
+	const bool Acquired = Target && Gun.TargetId != Target->Id;
 	Gun.TargetId = Target ? Target->Id : -1;
 
-	if (Gun.Type == 2 && Gun.Upgrades[1] >= 3 && Gun.Upgrades[2] >= 3)
+	if (Gun.Type == 2 && CanHoldRockets(Gun))
 	{
 		Release(State, Gun, Target);
 	}
@@ -422,13 +500,18 @@ void Combat::Update(World& State, Tower& Gun, double Delta)
 	{
 		if (Gun.Type == 11)
 		{
-			Gun.Angle = std::remainder(Gun.Angle + 90 * Delta, 360.0);
+			const double Spin = Settings::Get().TargeterSpin;
+			Gun.TurnOrigin = FacingAt(Gun, State.Time);
+			Gun.TurnStart = State.Time;
+			Gun.TurnDuration = std::numeric_limits<double>::infinity();
+			Gun.TurnVelocity = Spin;
+			Gun.Angle = std::remainder(Gun.Angle + Spin * Delta, 360.0);
 		}
 
 		return;
 	}
 
-	if (!Turn(Gun.Angle, Bearing(Gun.Pos, Target->Pos), Gun.TurnSpeed * Delta) && Gun.MustFace)
+	if (!Aim(Gun, *Target, Delta, State.Time, Acquired))
 	{
 		return;
 	}
@@ -439,6 +522,7 @@ void Combat::Update(World& State, Tower& Gun, double Delta)
 		return;
 	}
 
+	MarkFire(Gun, State.Time);
 	State.Effects.push_back({FirePoint(Gun), Target->Pos, 11, State.Time, State.Time + 0.085});
 
 	if (State.Time + FrameClock::Precision() >= Gun.NextShot)
@@ -451,14 +535,10 @@ void Combat::Update(World& State, Tower& Gun, double Delta)
 		{
 			Tower* Other = Id < 0 ? nullptr : FindTower(State, Id);
 
-			if (Other && Other->Enabled && Other->Type != 11 && Target->Hp > 0)
+			if (Other && Other->Enabled && Other->Type != 11 && Target->Hp > 0 &&
+				Aim(*Other, *Target, Delta, State.Time, false))
 			{
-				const bool Aligned = Turn(Other->Angle, Bearing(Other->Pos, Target->Pos), Other->TurnSpeed * Delta);
-
-				if (Aligned || !Other->MustFace)
-				{
-					Attack(State, *Other, *Target);
-				}
+				Attack(State, *Other, *Target);
 			}
 		}
 
@@ -471,19 +551,27 @@ void Combat::Update(World& State, Tower& Gun, double Delta)
 
 void Combat::Blast(World& State, const Round& Shot, double Delay)
 {
+	const bool Splash = Shot.Type == Round::Kind::Rocket && Shot.Combo < 0 && Shot.Fragment == 0;
 	Round Area;
 	Area.Type = Round::Kind::Blast;
 	Area.Owner = Shot.Owner;
+	// Only ordinary rockets exclude the direct hit from their delayed splash.
+	Area.Target = Splash ? Shot.Target : -1;
 	Area.Pos = Shot.Pos;
 	Area.Radius = Shot.Radius;
 	Area.Damage = Shot.Blast;
-	Area.Poison = Shot.Combo == PoisonRocket ? 2 : Shot.Combo == Shockwave ? Shot.Poison : 1;
+	Area.Combo = Shot.Combo;
+	Area.Poison = Shot.Combo == Shockwave ? Shot.Poison : 1;
 	Area.Birth = State.Time;
 	Area.Next = Area.Birth + Delay;
 	State.Rounds.push_back(Area);
 	const bool Lingering = Shot.Combo == PoisonRocket || Shot.Combo == Shockwave || Shot.Combo == Bfg ||
 		Shot.Combo == TazerBfg || Shot.Combo == RocketBfg || Shot.Radius >= 125;
-	const double Decay = Lingering ? 2.5 : Shot.Radius <= 50 ? 1.5 : Shot.Radius <= 80 ? 1.75 : 2.0;
+	const double Decay = Splash ? Settings::Get().RocketDecay
+		: Lingering             ? 2.5
+		: Shot.Radius <= 50     ? 1.5
+		: Shot.Radius <= 80     ? 1.75
+								: 2.0;
 	State.Effects.push_back({Shot.Pos, Shot.Pos, 16, Area.Birth, Area.Next + Decay, Shot.Radius, Shot.Combo, Delay});
 }
 
@@ -491,8 +579,8 @@ void Combat::Detonate(World& State, const Round& Shot)
 {
 	if (Shot.Combo == Napalm)
 	{
-		const int Count = static_cast<int>(std::clamp(Mod(State, "Combo_napalm.napalm_quantity", 16), 0.0, 256.0));
-		const double Interval = Mod(State, "Combo_napalm.napalm_timing", 75) * 0.001;
+		const int Count = static_cast<int>(std::clamp(Mod(State, "Combo_napalm.napalm_quantity"), 0.0, 256.0));
+		const double Interval = Mod(State, "Combo_napalm.napalm_timing") * 0.001;
 
 		for (int Index = 0; Index < Count; ++Index)
 		{
@@ -505,7 +593,7 @@ void Combat::Detonate(World& State, const Round& Shot)
 			Flame.Pos = Forward(Shot.Pos, Shot.Angle, 15.0 * Index);
 			Flame.Radius = Shot.Radius;
 			// BlastNapalm reads Projectile.blast_damage for each BlastSmall.
-			Flame.Damage = 1000000;
+			Flame.Damage = Mod(State, "Combo_napalm.flame_damage");
 			Flame.Birth = State.Time + Index * Interval;
 
 			if (Flame.Birth <= State.Time)
@@ -518,7 +606,11 @@ void Combat::Detonate(World& State, const Round& Shot)
 	}
 	else if (Shot.Radius > 0)
 	{
-		Blast(State, Shot, Shot.Radius <= 50 ? 0.07 : Shot.Radius >= 125 ? 0.09 : 0.08);
+		const double Delay = Shot.Combo < 0 && Shot.Type == Round::Kind::Rocket ? Settings::Get().RocketImpactDelay
+			: Shot.Radius <= 50                                                 ? 0.07
+			: Shot.Radius >= 125                                                ? 0.09
+																				: 0.08;
+		Blast(State, Shot, Delay);
 	}
 
 	const bool Sparks = Shot.Combo == SparkBomb || Shot.Combo == SparkMine;
@@ -639,7 +731,7 @@ bool Combat::Fly(World& State, Round& Shot, double Delta)
 
 			if (Rocket)
 			{
-				Turn(Shot.Angle, Destination, 270 * Delta, 0);
+				Turn(Shot.Angle, Destination, Settings::Get().RocketTurn * Delta, 0);
 			}
 			else
 			{
@@ -655,9 +747,6 @@ bool Combat::Fly(World& State, Round& Shot, double Delta)
 			}
 
 			Hit(State, Shot.Owner, *Target, Shot.Damage);
-
-			// Direct damage is applied once. A cluster detonates at the contact position.
-			// Unmodified Rocket through Rocket9 only leave the final smoke puff.
 			Detonate(State, Shot);
 			return false;
 		}
@@ -668,7 +757,14 @@ bool Combat::Fly(World& State, Round& Shot, double Delta)
 		{
 			Shot.Next = State.Time + Shot.LaserPeriod;
 			State.Effects.push_back({Shot.Pos, Target->Pos, Shot.Poison > 0 ? 3 : 1, State.Time, State.Time + 0.35});
-			Hit(State, Shot.Owner, *Target, Shot.Laser, Shot.Poison);
+			const bool Electric = Shot.Combo == TazerRocket || Shot.Combo == TazerBfg;
+
+			if (Electric && Shot.Poison > 0)
+			{
+				Shock(State, *Target, Shot.Poison);
+			}
+
+			Hit(State, Shot.Owner, *Target, Shot.Laser, Electric ? 0 : Shot.Poison);
 		}
 
 		if (Shot.Rocket > 0 && State.Time + FrameClock::Precision() >= Shot.NextRocket)
@@ -697,7 +793,7 @@ bool Combat::Fly(World& State, Round& Shot, double Delta)
 
 		if (Shot.Orbit && !Sphere)
 		{
-			Shot.Angle = std::remainder(Shot.Angle + 270 * Delta * Shot.Direction, 360.0);
+			Shot.Angle = std::remainder(Shot.Angle + Settings::Get().RocketTurn * Delta * Shot.Direction, 360.0);
 		}
 	}
 
@@ -719,12 +815,16 @@ void Combat::Hit(World& State, int Owner, Enemy& Target, double Damage, double P
 
 	if (Poison > 0 && Target.Speed > 0)
 	{
-		if (Target.Slow >= 1)
+		const BattleSettings& Options = Settings::Get();
+
+		if (Target.ImpactSlow >= 1)
 		{
-			Target.SlowUntil = State.Time + 1;
+			Target.RecoveryAt = State.Time + Options.SlowRecoveryPeriod;
 		}
 
-		Target.Slow = std::min(1.0, std::max(5.0, Target.Speed * Target.Slow - Poison) / Target.Speed);
+		const double Speed = std::max(Options.MinimumSpeed, Target.Speed * Target.ImpactSlow - Poison);
+		Target.ImpactSlow = std::min(1.0, Speed / Target.Speed);
+		RefreshSlow(Target);
 		Target.LegSlow = 0;
 	}
 
@@ -745,13 +845,35 @@ void Combat::Ignite(World& State, Round& Flame)
 {
 	// Each flame is anchored to its launch, regardless of when ignition runs.
 	const EventRandom Impact(State.Seed, Flame.Owner, Flame.LaunchIndex);
-	const double Jitter = Mod(State, "Combo_napalm.napalm_jit", 30);
+	const double Jitter = Mod(State, "Combo_napalm.napalm_jit");
 	Flame.Pos.X += std::floor((Impact.Draw(RandomUse::NapalmX, Flame.Fragment) - 0.5) * Jitter + 0.5);
 	Flame.Pos.Y += std::floor((Impact.Draw(RandomUse::NapalmY, Flame.Fragment) - 0.5) * Jitter + 0.5);
 	Flame.Type = Round::Kind::Blast;
 	Flame.Birth = State.Time;
 	Flame.Next = Flame.Birth + 0.06;
 	State.Effects.push_back({Flame.Pos, Flame.Pos, 16, Flame.Birth, Flame.Next + 1.5, Flame.Radius, Napalm, 0.06});
+}
+
+void Combat::LaunchRocket(World& State, const Tower& Gun, const Enemy* Target)
+{
+	const BattleSettings& Options = Settings::Get();
+	Round Shot;
+	Shot.Type = Round::Kind::Rocket;
+	Shot.Owner = Gun.Id;
+	Shot.Target = Target ? Target->Id : -1;
+	Shot.Birth = State.Time;
+	Shot.Pos = Gun.LastMuzzle;
+	Shot.PreviousPos = Shot.Pos;
+	Shot.Angle = Gun.Angle;
+	Shot.Orbit = CanHoldRockets(Gun);
+	Shot.Waiting = !Target;
+	Shot.LaunchIndex = Gun.Shots;
+	Shot.Speed = Options.RocketSpeed;
+	Shot.Damage = Gun.Damage;
+	Shot.Radius = Options.RocketRadius;
+	Shot.Blast = Gun.Damage * Options.RocketSplash;
+	RollRocket(State, Shot);
+	State.Rounds.push_back(Shot);
 }
 
 bool Combat::Move(World& State, Round& Shot, double Delta)
@@ -965,10 +1087,16 @@ bool Combat::Pulse(World& State, Round& Shot, double Delta)
 			? std::abs(Unit.Pos.X - Shot.Pos.X) <= Radius && std::abs(Unit.Pos.Y - Shot.Pos.Y) <= Radius
 			: Distance(Unit.Pos, Shot.Pos) <= Radius;
 
-		if (!Unit.Captured && Unit.Hp > 0 && Inside)
+		if (!Unit.Captured && Unit.Hp > 0 && Inside && (Wave || Unit.Id != Shot.Target))
 		{
+			if (Shot.Combo == PoisonRocket)
+			{
+				Unit.GasUntil = State.Time + Settings::Get().PoisonDuration;
+				RefreshSlow(Unit);
+			}
+
 			const double Poison = Wave ? Shot.Poison * Factor
-				: Shot.Poison > 1      ? Unit.Speed * Unit.Slow * (1 - 1 / Shot.Poison)
+				: Shot.Poison > 1      ? Unit.Speed * Unit.ImpactSlow * (1 - 1 / Shot.Poison)
 									   : 0;
 			Hit(State, Wave ? -1 : Shot.Owner, Unit, Shot.Damage * Factor, Poison);
 		}
@@ -1001,23 +1129,10 @@ void Combat::Release(World& State, Tower& Gun, Enemy* Target)
 		}
 	}
 
-	if (!Target && Holding < 4 && State.Time + FrameClock::Precision() >= Gun.NextShot)
+	if (!Target && Holding < Settings::Get().RocketStock && State.Time + FrameClock::Precision() >= Gun.NextShot)
 	{
-		Round Shot;
-		Shot.Type = Round::Kind::Rocket;
-		Shot.Owner = Gun.Id;
-		Shot.Birth = State.Time;
 		Fired(State, Gun);
-		Shot.Pos = Gun.LastMuzzle;
-		Shot.Angle = Gun.Angle;
-		Shot.Orbit = true;
-		Shot.Waiting = true;
-		Shot.LaunchIndex = Gun.Shots;
-		RollRocket(State, Shot);
-		Shot.Speed = 250;
-		Shot.Damage = Gun.Damage;
-		Shot.PreviousPos = Shot.Pos;
-		State.Rounds.push_back(Shot);
+		LaunchRocket(State, Gun, nullptr);
 	}
 }
 

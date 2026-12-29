@@ -8,6 +8,9 @@
 #include "Sound.h"
 #include "EnemyBatch.h"
 
+#include <cstdint>
+#include <optional>
+
 enum class Page
 {
 	Home,
@@ -80,8 +83,10 @@ class Stage final
 		void PreviewImpacts(double Time);
 		void PreviewProjectiles(double Time);
 		void ProbeBattle(bool Capture);
+		void ProbeCash(bool Capture);
 		void ProbeMods(bool Capture);
 		void ProbeProgress();
+		void ProbeTowers();
 		void RenameMap();
 		void ScanFields();
 		void SelectTool(int Type);
@@ -90,6 +95,10 @@ class Stage final
 		void UpdateCheckpoint();
 		void WorkshopAction(int Code, bool Shift);
 		void WriteProgress(bool Background);
+
+		void CashInput(int Code);
+		void DrawCashEditor();
+		void OpenCashEditor();
 
 		static std::string Amount(double Value);
 		static std::string Clock(double Value);
@@ -112,7 +121,8 @@ class Stage final
 			const std::string& Text,
 			int Action,
 			bool Accent = false,
-			bool Enabled = true);
+			bool Enabled = true,
+			bool Literal = false);
 		void Disc(double X, double Y, double R, ImU32 Color, double Thickness = 0);
 		void Line(double X, double Y, double X2, double Y2, ImU32 Color, double Width = 1);
 		void Outline(double X, double Y, double W, double H, ImU32 Color, double R = 0);
@@ -169,6 +179,16 @@ class Stage final
 		void Tutorial();
 
 	private:
+		struct CashEdit
+		{
+			std::int64_t Value;
+			bool WasPaused;
+			bool Replace = true;
+		};
+
+		static constexpr int EditCash = 59;
+		std::optional<CashEdit> CashEditor;
+
 		Renderer& Graphics;
 		Sound Audio;
 		Session Game;

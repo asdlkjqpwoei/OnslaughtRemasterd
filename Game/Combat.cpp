@@ -1,89 +1,34 @@
 #include "Combat.h"
+#include "Catalog.h"
+#include "Settings.h"
 #include "Random.h"
 #include "FrameClock.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
-
-struct UpgradeTrack
-{
-	double Initial;
-	std::vector<int> Costs;
-	std::vector<double> Amounts;
-};
-
-struct TurretPlan
-{
-	const char* Title;
-	const char* Prefix;
-	int Price;
-	UpgradeTrack Tracks[3];
-};
-
-// Unmodified turret constructors and the shop's prices, in GameManager order.
-static const TurretPlan Plans[] = {
-	{"Cannon",
-		"TurretBlue.",
-		10,
-		{{15, {20, 50, 100, 250, 600, 1000, 1100, 1200, 1500}, {30, 60, 150, 400, 1200, 3100, 8500, 18400, 46000}},
-			{130, {30, 100, 200, 500, 950}, {140, 150, 165, 180, 220}},
-			{88, {50, 150, 300, 450, 950, 1000, 1450}, {110, 125, 140, 160, 180, 200, 240}}}},
-	{"Laser",
-		"TurretGreen.",
-		15,
-		{{25, {20, 50, 125, 300, 700, 850, 950, 1000}, {50, 120, 400, 1500, 3900, 9300, 19500, 35000}},
-			{100, {15, 25, 40, 65, 105, 170, 275, 445, 720, 1100}, {110, 125, 140, 160, 180, 205, 230, 255, 285, 320}},
-			{60, {30, 75, 180, 300, 450, 600, 800, 900, 1000}, {65, 70, 80, 90, 105, 120, 135, 160, 190}}}},
-	{"Rocket",
-		"TurretRed.",
-		20,
-		{{50,
-			 {50, 100, 200, 350, 650, 1200, 1300, 1500, 1500},
-			 {120, 350, 800, 1950, 6050, 11500, 27000, 48900, 65000}},
-			{200, {35, 80, 160, 400, 900, 1100, 1300, 1500}, {210, 220, 230, 250, 275, 300, 325, 350}},
-			{48, {30, 60, 115, 200, 340, 600, 900, 1050, 1150}, {60, 70, 85, 100, 115, 135, 155, 180, 210}}}},
-	{"Tazer",
-		"TurretYellow.",
-		50,
-		{{50, {40, 80, 190, 300, 600, 1000, 1100}, {75, 125, 200, 800, 3500, 11000, 30000}},
-			{70, {50, 100, 300, 600, 1000}, {75, 85, 105, 130, 155}},
-			{60, {50, 100, 225, 390, 650, 1100, 1450}, {70, 80, 90, 100, 120, 150, 180}}}},
-	{"Ranger", "TurretRangeUp.", 2000, {{0, {}, {}}, {80, {1500}, {130}}, {0, {}, {}}}},
-	{"Boom", "TurretDamageUp.", 5000, {{0, {}, {}}, {80, {1500}, {130}}, {0, {}, {}}}},
-	{"SpeedEx", "TurretRateUpExchange.", 1200, {{0, {}, {}}, {80, {1500}, {130}}, {0, {}, {}}}},
-	{"RangerEx", "TurretRangeUpExchange.", 1000, {{0, {}, {}}, {80, {1500}, {130}}, {0, {}, {}}}},
-	{"Speed", "TurretRateUp.", 3000, {{0, {}, {}}, {80, {1500}, {130}}, {0, {}, {}}}},
-	{"BigBang", "TurretDamageUpBig.", 8500, {{0, {}, {}}, {80, {1500}, {130}}, {0, {}, {}}}},
-	{"BigBangEx", "TurretDamageUpBigExchange.", 3500, {{0, {}, {}}, {80, {1500}, {130}}, {0, {}, {}}}},
-	{"Targeter",
-		"TurretTargeter.",
-		1400,
-		{{0, {}, {}}, {120, {250, 350, 500, 700}, {140, 170, 200, 230}}, {240, {}, {}}}},
-	{"Sniper",
-		"TurretSniper.",
-		12000,
-		{{3000000, {5000, 7500, 10000}, {7000000, 15000000, 55000000}},
-			{300, {4000, 4000}, {400, 500}},
-			{30, {5000, 8000}, {45, 60}}}},
-	{"Fusion",
-		"TurretFusion.",
-		12000,
-		{{1000000, {5000, 7500, 10000}, {3000000, 10000000, 35000000}},
-			{300, {4000, 4000}, {400, 500}},
-			{30, {5000, 8000}, {60, 90}}}},
-	{"Railgun",
-		"TurretRailgun.",
-		12000,
-		{{4000000, {5000, 7500, 10000}, {9000000, 15000000, 25000000}},
-			{300, {4000, 4000}, {400, 500}},
-			{30, {5000, 6000}, {60, 90}}}},
-	{"Combonly", "TurretCombonly.", 5000, {{0, {}, {}}, {300, {}, {}}, {250, {}, {}}}}};
 
 static constexpr const char* Axes[] = {"damage", "range", "rate"};
 
+double Combat::FacingAt(const Tower& Gun, double Time)
+{
+	if (Gun.FireTime >= 0 && Time < Gun.FireTime + Settings::Get().MuzzleHold)
+	{
+		return Gun.FireAngle;
+	}
+
+	if (Gun.TurnStart < 0)
+	{
+		return Gun.Angle;
+	}
+
+	const double Elapsed = std::clamp(Time - Gun.TurnStart, 0.0, Gun.TurnDuration);
+	return std::remainder(Gun.TurnOrigin + Gun.TurnVelocity * Elapsed, 360.0);
+}
+
 std::string Combat::Name(int Type)
 {
-	return Type >= 0 && Type < 16 ? Plans[Type].Title : "";
+	return Type >= 0 && Type < 16 ? Catalog::Get().Towers[Type].Title : "";
 }
 
 double Combat::PreviewRange(const World& State, int Type, Vec Position, const Tower* Existing)
@@ -109,7 +54,7 @@ int Combat::Price(const World& State, int Type)
 		return -1;
 	}
 
-	return static_cast<int>(std::clamp(Stat(State, Type, "turret_cost", Plans[Type].Price), 0.0, 1e9));
+	return static_cast<int>(std::clamp(Stat(State, Type, "turret_cost"), 0.0, 1e9));
 }
 
 int Combat::UpgradeCost(const World& State, const Tower& Gun, int Axis)
@@ -120,7 +65,7 @@ int Combat::UpgradeCost(const World& State, const Tower& Gun, int Axis)
 	}
 
 	const int Level = Gun.Upgrades[Axis];
-	const UpgradeTrack& Track = Plans[Gun.Type].Tracks[Axis];
+	const UpgradeTrack& Track = Catalog::Get().Towers[Gun.Type].Tracks[Axis];
 
 	if (State.Mods.empty())
 	{
@@ -154,9 +99,9 @@ bool Combat::Freak(World& State, int TowerId)
 		return false;
 	}
 
-	const double Cost = 250 * std::max(0.0, std::floor(Gun->FreakReady - State.Time));
+	const double Cost = Settings::Get().FreakCostPerSecond * std::max(0.0, std::floor(Gun->FreakReady - State.Time));
 
-	if (Cost > State.Cash)
+	if (Cost > State.Cash || State.Spent > std::numeric_limits<int>::max() - Cost)
 	{
 		return false;
 	}
@@ -164,10 +109,10 @@ bool Combat::Freak(World& State, int TowerId)
 	State.Cash -= static_cast<int>(Cost);
 	State.Spent += static_cast<int>(Cost);
 	const int Type = Gun->Type;
-	const double Period = Stat(State, Type, "freak_space", Type >= 12 && Type <= 14 ? 180000 : 80000) * 0.001;
-	const double Reduction = Gun->Upgrades[2] * Stat(State, Type, "freak_rate_mult", 4);
-	Gun->FreakStart = State.Time + 3;
-	Gun->FreakUntil = Gun->FreakStart + Stat(State, Type, "freak_length", 5000) * 0.001;
+	const double Period = Stat(State, Type, "freak_space") * 0.001;
+	const double Reduction = Gun->Upgrades[2] * Stat(State, Type, "freak_rate_mult");
+	Gun->FreakStart = State.Time + Settings::Get().FreakWarmup;
+	Gun->FreakUntil = Gun->FreakStart + Stat(State, Type, "freak_length") * 0.001;
 	const EventRandom Activation(State.Seed, Gun->Id, ++Gun->Freaks);
 	Gun->FreakReady = std::max(
 		Gun->FreakUntil, State.Time + Period * (0.5 + 0.5 * Activation.Draw(RandomUse::FreakDelay)) - Reduction);
@@ -225,19 +170,19 @@ void Combat::Refresh(World& State)
 			*Fields[Axis] = Attribute(State, Gun, Axis);
 		}
 
-		const double TurnRate = Type == 3 ? 720 : Type == 11 ? 360 : Type >= 12 && Type <= 14 ? 90 : 270;
-		Gun.TurnSpeed = Stat(State, Type, "weapon_rotate", TurnRate);
-		Gun.MustFace = Stat(State, Type, "weapon_must_face", Type != 2 && Type != 3) != 0;
-		Gun.Poison = Stat(State, Type, "weapon_poison", Type == 3 ? 1 : 0);
+		Gun.TurnSpeed = Stat(State, Type, "weapon_rotate");
+		Gun.MustFace = Stat(State, Type, "weapon_must_face") != 0;
+		Gun.Poison = Stat(State, Type, "weapon_poison");
 
-		if (Type == 3 && Gun.Upgrades[0] > 0)
+		if (Type == 3 && Gun.Upgrades[0] > 0 && Gun.Poison > 0)
 		{
-			const double MaxLevel = std::max(1.0, Stat(State, Type, "upgrade_damage.count", 7));
-			Gun.Poison = std::max(1.0, std::floor(100 * Gun.Upgrades[0] / MaxLevel) * 0.1);
+			const double MaxLevel = std::max(1.0, Stat(State, Type, "upgrade_damage.count"));
+			const double Fraction = std::floor(100.0 * Gun.Upgrades[0] / MaxLevel) / 100;
+			Gun.Poison = std::max(Gun.Poison, Settings::Get().TazerMaxPoison * Fraction);
 		}
 
-		Gun.ComboReady = Type < 4 && Stat(State, Type, "combo_never", 0) == 0 &&
-			(Stat(State, Type, "combo_capable", 0) != 0 || UpgradeCost(State, Gun, 0) < 0);
+		Gun.ComboReady = Type < 4 && Stat(State, Type, "combo_never") == 0 &&
+			(Stat(State, Type, "combo_capable") != 0 || UpgradeCost(State, Gun, 0) < 0);
 
 		if (Gun.LastUpdate < 0)
 		{
@@ -246,15 +191,14 @@ void Combat::Refresh(World& State)
 			Gun.LastShot = Type == 13 || Type == 15 ? State.Time : 0;
 		}
 
-		const bool SuperWeapon = Type >= 12 && Type <= 14;
-		const bool Eligible = Stat(State, Type, "freak_capable", Type == 0 || Type == 3) != 0 &&
-			Gun.Upgrades[0] >= Stat(State, Type, "freak_level_damage", SuperWeapon ? 3 : 4) &&
-			Gun.Upgrades[1] >= Stat(State, Type, "freak_level_range", SuperWeapon ? 2 : 0) &&
-			Gun.Upgrades[2] >= Stat(State, Type, "freak_level_rate", SuperWeapon ? 2 : 4);
+		const bool Eligible = Stat(State, Type, "freak_capable") != 0 &&
+			Gun.Upgrades[0] >= Stat(State, Type, "freak_level_damage") &&
+			Gun.Upgrades[1] >= Stat(State, Type, "freak_level_range") &&
+			Gun.Upgrades[2] >= Stat(State, Type, "freak_level_rate");
 
-		if ((Eligible || Stat(State, Type, "freak_available", 0) != 0) && Gun.FreakReady <= 0)
+		if ((Eligible || Stat(State, Type, "freak_available") != 0) && Gun.FreakReady <= 0)
 		{
-			Gun.FreakReady = State.Time + 60;
+			Gun.FreakReady = State.Time + Settings::Get().FreakFirstDelay;
 		}
 
 		Gun.FreakActive = Gun.FreakStart <= State.Time + FrameClock::Precision() &&
@@ -274,11 +218,6 @@ void Combat::Refresh(World& State)
 	{
 		ApplyModifiers(State, Gun);
 	}
-}
-
-static double ScanPeriod(const Tower& Gun)
-{
-	return Gun.Type == 13 ? 0.064 : 0.070;
 }
 
 void Combat::Schedule(const World& State, EventWindow& Events)
@@ -303,9 +242,19 @@ void Combat::Schedule(const World& State, EventWindow& Events)
 
 	for (const Enemy& Unit : State.Enemies)
 	{
-		if (Unit.Slow < 1)
+		if (Unit.TazerPenalty > 0)
 		{
-			Events.Consider(Unit.SlowUntil);
+			Events.Consider(Unit.TazerUntil);
+		}
+
+		if (Unit.GasUntil > 0)
+		{
+			Events.Consider(Unit.GasUntil);
+		}
+
+		if (Unit.ImpactSlow < 1)
+		{
+			Events.Consider(Unit.RecoveryAt);
 		}
 
 		if (!Unit.Captured && Unit.Waypoint + 1 >= static_cast<int>(State.Map.Path.size()))
@@ -366,6 +315,7 @@ void Combat::Step(World& State, double Delta, bool Motion)
 	}
 
 	State.Rewards.resize(RewardCount);
+	bool ExpiringSlow = false;
 
 	for (Enemy& Unit : State.Enemies)
 	{
@@ -391,10 +341,18 @@ void Combat::Step(World& State, double Delta, bool Motion)
 			continue;
 		}
 
-		if (Unit.Slow < 1 && State.Time + FrameClock::Precision() >= Unit.SlowUntil && Unit.Speed > 0)
+		const double Now = State.Time + FrameClock::Precision();
+
+		if ((Unit.TazerUntil > 0 && Now >= Unit.TazerUntil) || (Unit.GasUntil > 0 && Now >= Unit.GasUntil))
 		{
-			Unit.Slow = std::min(1.0, Unit.Slow + 2 / Unit.Speed);
-			Unit.SlowUntil += 1;
+			ExpiringSlow = true;
+		}
+
+		if (Unit.ImpactSlow < 1 && State.Time + FrameClock::Precision() >= Unit.RecoveryAt && Unit.Speed > 0)
+		{
+			Unit.ImpactSlow = std::min(1.0, Unit.ImpactSlow + Settings::Get().SlowRecoveryAmount / Unit.Speed);
+			Unit.RecoveryAt += Settings::Get().SlowRecoveryPeriod;
+			RefreshSlow(Unit);
 		}
 	}
 
@@ -452,6 +410,33 @@ void Combat::Step(World& State, double Delta, bool Motion)
 			Update(State, Gun, SinceUpdate);
 		}
 	}
+
+	// A shot exactly on the deadline renews the original effect before it can expire.
+	if (ExpiringSlow)
+	{
+		for (Enemy& Unit : State.Enemies)
+		{
+			const double Now = State.Time + FrameClock::Precision();
+			const bool EndShock = Unit.TazerUntil > 0 && Now >= Unit.TazerUntil;
+			const bool EndGas = Unit.GasUntil > 0 && Now >= Unit.GasUntil;
+
+			if (EndShock)
+			{
+				Unit.TazerPenalty = 0;
+				Unit.TazerUntil = 0;
+			}
+
+			if (EndGas)
+			{
+				Unit.GasUntil = 0;
+			}
+
+			if (EndShock || EndGas)
+			{
+				RefreshSlow(Unit);
+			}
+		}
+	}
 }
 
 void Combat::ApplyModifiers(const World& State, Tower& Gun)
@@ -470,7 +455,7 @@ void Combat::ApplyModifiers(const World& State, Tower& Gun)
 	double RangeMult = 1;
 	double RateMult = 1;
 
-	if (Stat(State, Type, "modify_possible", Type < 12 || Type == 15) != 0)
+	if (Stat(State, Type, "modify_possible") != 0)
 	{
 		for (const Tower& Aura : State.Towers)
 		{
@@ -481,46 +466,34 @@ void Combat::ApplyModifiers(const World& State, Tower& Gun)
 				continue;
 			}
 
-			Damage += Stat(State, Kind, "modify_up_damage", 0);
-			Range += Stat(State, Kind, "modify_up_range", Kind == 4 || Kind == 7 ? 100 : 0);
-			Rate += Stat(State, Kind, "modify_up_rate", 0);
-			DamageMult += Stat(State,
-				Kind,
-				"modify_up_damage_mult",
-				Kind == 5       ? 0.4
-					: Kind == 6 ? -0.4
-					: Kind >= 9 ? 1
-								: 0);
-			RangeMult += Stat(State, Kind, "modify_up_range_mult", Kind == 6 ? -0.1 : Kind == 10 ? -0.3 : 0);
-			RateMult += Stat(State,
-				Kind,
-				"modify_up_rate_mult",
-				Kind == 6        ? 0.6
-					: Kind == 7  ? -0.25
-					: Kind == 8  ? 1.2
-					: Kind == 10 ? -0.3
-								 : 0);
+			Damage += Stat(State, Kind, "modify_up_damage");
+			Range += Stat(State, Kind, "modify_up_range");
+			Rate += Stat(State, Kind, "modify_up_rate");
+			DamageMult += Stat(State, Kind, "modify_up_damage_mult");
+			RangeMult += Stat(State, Kind, "modify_up_range_mult");
+			RateMult += Stat(State, Kind, "modify_up_rate_mult");
 		}
 
 		if (Gun.FreakActive)
 		{
-			DamageMult += Stat(State, Type, "freak_damage_mult", 3);
-			RangeMult += Stat(State, Type, "freak_range_mult", 0);
-			RateMult += Stat(State, Type, "freak_rate_mult", 4);
+			DamageMult += Stat(State, Type, "freak_damage_mult");
+			RangeMult += Stat(State, Type, "freak_range_mult");
+			RateMult += Stat(State, Type, "freak_rate_mult");
 		}
 	}
 
-	Gun.Multiplier = std::max(0.2, DamageMult);
+	Gun.Multiplier = std::max(Settings::Get().MinimumMultiplier, DamageMult);
 	Gun.Damage = std::max(0.0, Gun.Damage + Damage) * Gun.Multiplier;
-	Gun.Range = std::max(0.0, Gun.Range + Range) * std::max(0.2, RangeMult);
-	Gun.Rate = std::max(0.0, Gun.Rate + Rate) * std::max(0.2, RateMult);
+	Gun.Range = std::max(0.0, Gun.Range + Range) * std::max(Settings::Get().MinimumMultiplier, RangeMult);
+	Gun.Rate = std::max(0.0, Gun.Rate + Rate) * std::max(Settings::Get().MinimumMultiplier, RateMult);
 	Gun.NextShot = Gun.LastShot + 60 / std::max(0.001, Gun.Rate);
 }
 
 double Combat::Attribute(const World& State, const Tower& Gun, int Axis)
 {
 	const int Type = Gun.Type;
-	const UpgradeTrack& Track = Plans[Type].Tracks[Axis];
+	const TurretPlan& Plan = Catalog::Get().Towers[Type];
+	const UpgradeTrack& Track = State.Mods.empty() && Axis == 0 ? Plan.NativeDamage : Plan.Tracks[Axis];
 	const int Index = Gun.Upgrades[Axis] - 1;
 
 	if (State.Mods.empty())
@@ -529,16 +502,12 @@ double Combat::Attribute(const World& State, const Tower& Gun, int Axis)
 		return std::max(0.0, Upgraded ? Track.Amounts[Index] : Track.Initial);
 	}
 
-	// Two defaults differ between the unmodified constructors and the AS2 mod tables.
 	const std::string Label = Axes[Axis];
-	const double Initial = Type == 13 && Axis == 0 ? 4000000 : Track.Initial;
-	double Amount = Stat(State, Type, "weapon_" + Label, Initial);
+	double Amount = Stat(State, Type, "weapon_" + Label, Track.Initial);
 
 	if (Index >= 0)
 	{
-		const double Native = Index < static_cast<int>(Track.Amounts.size()) ? Track.Amounts[Index] : Amount;
-		const double Base = Type == 0 && Axis == 0 && Index == 7 ? 19400 : Native;
-		Amount = Stat(State, Type, "upgrade_" + Label + ".amount." + std::to_string(Index), Base);
+		Amount = Stat(State, Type, "upgrade_" + Label + ".amount." + std::to_string(Index), Amount);
 	}
 
 	return std::max(0.0, Amount);
@@ -547,12 +516,42 @@ double Combat::Attribute(const World& State, const Tower& Gun, int Axis)
 double Combat::Mod(const World& State, const std::string& Key, double Fallback)
 {
 	const ModValues::const_iterator Found = State.Mods.find(Key);
-	return Found != State.Mods.end() && std::isfinite(Found->second) ? Found->second : Fallback;
+
+	if (Found != State.Mods.end() && std::isfinite(Found->second))
+	{
+		return Found->second;
+	}
+
+	const ModValues& Defaults = Catalog::Get().Defaults;
+	const ModValues::const_iterator Entry = Defaults.find(Key);
+	return Entry == Defaults.end() ? Fallback : Entry->second;
+}
+
+void Combat::RefreshSlow(Enemy& Unit)
+{
+	// Keep both deadlines. Only the stronger of gas and electric slow affects movement.
+	Unit.Slow = Unit.ImpactSlow;
+
+	if (Unit.Speed > 0 && (Unit.TazerPenalty > 0 || Unit.GasUntil > 0))
+	{
+		const BattleSettings& Options = Settings::Get();
+		const double GasSpeed = Unit.GasUntil > 0 ? Unit.Speed / Options.PoisonSpeedDivisor : Unit.Speed;
+		const double Speed = std::min(Unit.Speed - Unit.TazerPenalty, GasSpeed) * Unit.ImpactSlow;
+		Unit.Slow = std::min(1.0, std::max(Options.MinimumSpeed, Speed) / Unit.Speed);
+	}
 }
 
 double Combat::Stat(const World& State, int Type, const std::string& Field, double Fallback)
 {
-	return State.Mods.empty() ? Fallback : Mod(State, Plans[Type].Prefix + Field, Fallback);
+	const TurretPlan& Plan = Catalog::Get().Towers[Type];
+
+	if (!State.Mods.empty())
+	{
+		return Mod(State, Plan.Prefix + Field, Fallback);
+	}
+
+	const ModValues::const_iterator Entry = Plan.Defaults.find(Field);
+	return Entry == Plan.Defaults.end() ? Fallback : Entry->second;
 }
 
 double Combat::Bearing(Vec From, Vec To)
@@ -569,25 +568,61 @@ double Combat::Distance(Vec From, Vec To)
 
 Vec Combat::FirePoint(const Tower& Gun)
 {
-	// Weapon.FirePoint placements in the first frame of the original weapon sprites.
-	static constexpr double Lengths[] = {26, 26.4, 13.3, 0, 0, 0, 0, 0, 0, 0, 0, 11.5, 34, 26, 27.5, 0};
 	const int Type = Gun.Type == 15 && Gun.ComboId >= 0 ? Recipes()[Gun.ComboId].Color : Gun.Type;
+	const Vec Center = Forward(Gun.Pos, Gun.Angle, Catalog::Get().Towers[Type].Muzzle);
 
-	if (Type != 0 && Type != 2)
+	if (Type != 2)
 	{
-		return Forward(Gun.Pos, Gun.Angle, Lengths[Type]);
+		return Center;
 	}
 
-	static constexpr double Ports[] = {-9.05, -3.05, 2.95, 9.05};
+	const std::array<double, 4>& Ports = Settings::Get().RocketPorts;
 	const int Index = (Gun.Shots + Gun.Combos + 3) % 4;
-	const Vec Center = Forward(Gun.Pos, Gun.Angle, Lengths[Type]);
-	return Type == 2 ? Forward(Center, Gun.Angle + 90, Ports[Index]) : Center;
+	return Forward(Center, Gun.Angle + 90, Ports[Index]);
 }
 
 Vec Combat::Forward(Vec From, double Angle, double Amount)
 {
 	const double Rad = Angle * std::numbers::pi / 180;
 	return {From.X + Amount * std::cos(Rad), From.Y + Amount * std::sin(Rad)};
+}
+
+void Combat::MarkFire(Tower& Gun, double Time)
+{
+	Gun.TurnStart = -1;
+	Gun.FireTime = Time;
+	Gun.FireAngle = Gun.Angle;
+}
+
+void Combat::PlanTurn(Tower& Gun, double Destination, double Time, double Duration)
+{
+	const double Start = FacingAt(Gun, Time);
+	const double Travel = std::remainder(Destination - Start, 360.0);
+	const double Begin = Gun.FireTime >= 0 ? std::max(Time, Gun.FireTime + Settings::Get().MuzzleHold) : Time;
+	const double Available = Duration - (Begin - Time);
+
+	if (Available <= FrameClock::Precision())
+	{
+		Gun.TurnStart = -1;
+		return;
+	}
+
+	Gun.TurnOrigin = Start;
+	Gun.TurnStart = Begin;
+	Gun.TurnDuration = Available;
+	Gun.TurnVelocity = Travel / Available;
+}
+
+double Combat::ScanPeriod(const Tower& Gun)
+{
+	const BattleSettings& Options = Settings::Get();
+	return Gun.Type == 13 ? Options.FusionScanPeriod : Options.ScanPeriod;
+}
+
+void Combat::SetFacing(Tower& Gun, double Angle, double Time)
+{
+	PlanTurn(Gun, Angle, Time, ScanPeriod(Gun));
+	Gun.Angle = Angle;
 }
 
 bool Combat::Turn(double& Angle, double Destination, double Limit, double Tolerance)

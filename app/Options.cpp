@@ -1,9 +1,13 @@
 #include "Stage.h"
+#include "DataFiles.h"
+#include "Strings.h"
 
 #include <algorithm>
 #include <cmath>
 #include <ctime>
 #include <format>
+#include <set>
+#include <stdexcept>
 
 static constexpr int FirstPreset = 2000;
 static constexpr int Customise = 2020;
@@ -16,8 +20,117 @@ static constexpr int PreviousRecords = 2200;
 static constexpr int NextRecords = 2201;
 static constexpr int PageSize = 7;
 
-static std::string CycleText(const std::vector<int>& Values)
+struct CustomChoices
 {
+	std::vector<std::array<int, 2>> Objectives;
+	std::vector<int> Cash;
+	int SandboxCash;
+	int SuperSandboxCash;
+	std::vector<int> Seconds;
+	std::vector<int> TowerLimits;
+	std::vector<std::vector<int>> Sizes;
+	std::vector<std::vector<int>> Speeds;
+	std::map<std::vector<int>, std::string> SizeLabels;
+};
+
+template <typename Type> static void CheckChoices(const std::vector<Type>& Values, const char* Field)
+{
+	if (Values.empty() || std::set<Type>(Values.begin(), Values.end()).size() != Values.size())
+	{
+		throw std::runtime_error(std::string("Levels.yaml empty or duplicate custom choices in ") + Field);
+	}
+}
+
+static CustomChoices ReadCustomChoices()
+{
+	const YAML::Node Data = DataFiles::Levels()["Custom"];
+
+	if (!Data.IsMap() || Data.size() != 8 || !Data["Sizes"].IsSequence())
+	{
+		throw std::runtime_error("Levels.yaml invalid custom challenge options");
+	}
+
+	CustomChoices Choices;
+	Choices.Objectives = Data["Objectives"].as<std::vector<std::array<int, 2>>>();
+	Choices.Cash = Data["Cash"].as<std::vector<int>>();
+	Choices.SandboxCash = Data["SandboxCash"].as<int>();
+	Choices.SuperSandboxCash = Data["SuperSandboxCash"].as<int>();
+	Choices.Seconds = Data["Seconds"].as<std::vector<int>>();
+	Choices.TowerLimits = Data["TowerLimits"].as<std::vector<int>>();
+	Choices.Speeds = Data["Speeds"].as<std::vector<std::vector<int>>>();
+
+	for (const YAML::Node& Row : Data["Sizes"])
+	{
+		if (!Row.IsMap() || Row.size() != (Row["Label"] ? 2 : 1))
+		{
+			throw std::runtime_error("Levels.yaml invalid custom wave size entry");
+		}
+
+		Choices.Sizes.push_back(Row["Values"].as<std::vector<int>>());
+
+		if (Row["Label"])
+		{
+			Choices.SizeLabels.emplace(Choices.Sizes.back(), Strings::Source(Row["Label"].as<std::string>()));
+		}
+	}
+
+	CheckChoices(Choices.Objectives, "Objectives");
+	CheckChoices(Choices.Seconds, "Seconds");
+	CheckChoices(Choices.TowerLimits, "TowerLimits");
+	CheckChoices(Choices.Sizes, "Sizes");
+	CheckChoices(Choices.Speeds, "Speeds");
+	std::vector<int> Funds = Choices.Cash;
+	Funds.push_back(Choices.SandboxCash);
+	Funds.push_back(Choices.SuperSandboxCash);
+	CheckChoices(Funds, "Cash");
+
+	if (Choices.Cash.empty() || std::ranges::min(Funds) < 0 || std::ranges::min(Choices.Seconds) < 0 ||
+		std::ranges::min(Choices.TowerLimits) < 0)
+	{
+		throw std::runtime_error("Levels.yaml invalid custom cash, time or tower limit");
+	}
+
+	for (const std::array<int, 2>& Goal : Choices.Objectives)
+	{
+		if (Goal[0] < 0 || Goal[1] < 0 || (Goal[0] && Goal[1]))
+		{
+			throw std::runtime_error("Levels.yaml invalid custom kills or waves");
+		}
+	}
+
+	for (const std::vector<std::vector<int>>* Cycles : {&Choices.Sizes, &Choices.Speeds})
+	{
+		for (const std::vector<int>& Values : *Cycles)
+		{
+			if (Values.empty() || std::ranges::min(Values) < 1)
+			{
+				throw std::runtime_error("Levels.yaml custom wave sizes and speeds must be positive");
+			}
+		}
+	}
+
+	return Choices;
+}
+
+static const CustomChoices& ChallengeChoices()
+{
+	static const CustomChoices Choices = ReadCustomChoices();
+	return Choices;
+}
+
+static std::string CycleText(const std::vector<int>& Values, bool ShowSizeLabel)
+{
+	if (ShowSizeLabel)
+	{
+		const std::map<std::vector<int>, std::string>& Labels = ChallengeChoices().SizeLabels;
+		const std::map<std::vector<int>, std::string>::const_iterator Found = Labels.find(Values);
+
+		if (Found != Labels.end())
+		{
+			return Found->second;
+		}
+	}
+
 	std::string Label;
 
 	for (const int Value : Values)
@@ -30,32 +143,22 @@ static std::string CycleText(const std::vector<int>& Values)
 		Label += std::to_string(Value);
 	}
 
-	if (Values.size() == 10)
-	{
-		return "10 to 1";
-	}
-
-	if (Values.size() == 8)
-	{
-		return "10, 5 (x3), 10, 1";
-	}
-
 	return Label;
 }
 
-static std::string Objective(const Challenge& Goal)
+static std::string Objective(const Challenge& Goal, bool UseChinese)
 {
 	if (Goal.KillGoal)
 	{
-		return std::to_string(Goal.KillGoal) + " kills";
+		return Strings::Format("Pattern.Kills", {std::to_string(Goal.KillGoal)}, UseChinese);
 	}
 
 	if (Goal.WaveGoal)
 	{
-		return std::to_string(Goal.WaveGoal) + " waves";
+		return Strings::Format("Pattern.Waves", {std::to_string(Goal.WaveGoal)}, UseChinese);
 	}
 
-	return Goal.Seconds > 0 ? "Survive the timer" : "Endless";
+	return Goal.Seconds > 0 ? "Options.SurviveTheTimer" : "Options.Endless";
 }
 
 template <typename Type> static void Cycle(Type& Value, const std::vector<Type>& Values, int Step)
@@ -68,36 +171,37 @@ template <typename Type> static void Cycle(Type& Value, const std::vector<Type>&
 
 static void ChangeRule(Challenge& Goal, int Row, int Step, const PlayerProgress& Progress)
 {
-	Goal.Name = "Custom challenge";
+	const CustomChoices& Choices = ChallengeChoices();
+	Goal.Name = Strings::Source("Options.CustomChallenge");
 
 	switch (Row)
 	{
 		case 0:
 		{
-			const int Count = Progress.ExtremeOpen ? 4 : 3;
+			const int Count = static_cast<int>(Difficulty::Extreme) + (Progress.ExtremeOpen ? 1 : 0);
 			Goal.Rank = static_cast<Difficulty>((static_cast<int>(Goal.Rank) + Count + Step) % Count);
 			break;
 		}
 		case 1:
 		{
-			const int Value = Goal.KillGoal ? Goal.KillGoal / 500 - 1 : Goal.WaveGoal / 50;
-			const int Next = (Value + 21 + Step) % 21;
-			Goal.KillGoal = Next % 2 == 1 ? ((Next + 1) / 2) * 1000 : 0;
-			Goal.WaveGoal = Next % 2 == 0 ? Next * 50 : 0;
+			std::array<int, 2> Target{Goal.KillGoal, Goal.WaveGoal};
+			Cycle(Target, Choices.Objectives, Step);
+			Goal.KillGoal = Target[0];
+			Goal.WaveGoal = Target[1];
 			break;
 		}
 		case 2:
 		{
-			std::vector<int> Funds{30, 500, 3000};
+			std::vector<int> Funds = Choices.Cash;
 
 			if (Progress.SandboxOpen)
 			{
-				Funds.push_back(50000);
+				Funds.push_back(Choices.SandboxCash);
 			}
 
 			if (Progress.SuperSandboxOpen)
 			{
-				Funds.push_back(1000000);
+				Funds.push_back(Choices.SuperSandboxCash);
 			}
 
 			Cycle(Goal.Cash, Funds, Step);
@@ -105,35 +209,22 @@ static void ChangeRule(Challenge& Goal, int Row, int Step, const PlayerProgress&
 		}
 		case 3:
 		{
-			Cycle(Goal.Seconds, {0, 60, 120, 180, 240, 280, 300, 360, 420, 480, 540, 600, 900, 1200, 1500, 1800}, Step);
+			Cycle(Goal.Seconds, Choices.Seconds, Step);
 			break;
 		}
 		case 4:
 		{
-			Cycle(Goal.TowerLimit, {0, 5, 7, 8, 9, 10, 15, 20, 30, 40, 50}, Step);
+			Cycle(Goal.TowerLimit, Choices.TowerLimits, Step);
 			break;
 		}
 		case 5:
 		{
-			static const std::vector<std::vector<int>> Sizes{{10},
-				{5},
-				{3},
-				{2},
-				{1},
-				{1, 2, 3},
-				{10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
-				{5, 4, 3, 2, 1},
-				{10, 1},
-				{10, 10, 10, 1},
-				{10, 5, 10, 5, 10, 5, 10, 1}};
-			Cycle(Goal.Sizes, Sizes, Step);
+			Cycle(Goal.Sizes, Choices.Sizes, Step);
 			break;
 		}
 		case 6:
 		{
-			static const std::vector<std::vector<int>> Speeds{
-				{60}, {90}, {40}, {120}, {60, 40}, {90, 40}, {40, 60, 90}};
-			Cycle(Goal.Speeds, Speeds, Step);
+			Cycle(Goal.Speeds, Choices.Speeds, Step);
 			break;
 		}
 	}
@@ -276,15 +367,23 @@ void Stage::OptionAction(int Code, bool Shift)
 
 void Stage::ChallengeMenu()
 {
-	Header("Challenges");
+	Header("Options.Challenges");
 	const bool Custom = Screen == Page::Custom;
 	const std::vector<Challenge>& Presets = Session::Challenges();
 	const int SelectedPreset = PresetNumber(Rules.Goal);
 	const Challenge& Goal = Custom ? Rules.Goal : Presets[SelectedPreset];
 	const PlayerProgress& Progress = User.GetProgress();
 	const int Won = static_cast<int>(std::ranges::count(Progress.ChallengesWon, true));
-	Text(28, 93, 19, "Presets", Paper, true);
-	Text(310, 96, 15, std::format("{} of {} cleared", Won, Presets.size()), Mint);
+	Text(28, 93, 19, "Options.Presets", Paper, true);
+	Text(310,
+		96,
+		15,
+		Strings::Format("Pattern.OfCleared", {std::to_string(Won), std::to_string(Presets.size())}, IsChinese()),
+		Mint,
+		false,
+		0,
+		false,
+		true);
 
 	for (int Id = 0; Id < static_cast<int>(Presets.size()); ++Id)
 	{
@@ -299,42 +398,45 @@ void Stage::ChallengeMenu()
 		}
 	}
 
-	Button(28, 477, 413, 46, Custom ? "Return to presets" : "Customise these rules", Customise);
+	Button(28, 477, 413, 46, Custom ? "Options.ReturnToPresets" : "Options.CustomiseTheseRules", Customise);
 	Plate(464, 88, 448, 448, Panel, 10);
-	Text(484, 102, 22, Custom ? "Custom challenge" : Goal.Name, Amber, true);
+	Text(484, 102, 22, Custom ? "Options.CustomChallenge" : Goal.Name, Amber, true);
 	const std::string Key = Profile::ChallengeKey(Goal);
 	const GameRecord* Best = User.Best(Key);
 
 	if (Best)
 	{
-		const std::string Label = Goal.KillGoal ? std::format("{} kills", Best->Kills) : std::to_string(Best->Score);
-		Text(484, 131, 14, "Personal best   " + Label, Mint, true);
+		const std::string Label = Goal.KillGoal
+			? Strings::Format("Pattern.PersonalBestKills", {std::to_string(Best->Kills)}, IsChinese())
+			: Strings::Format("Pattern.PersonalBest", {std::to_string(Best->Score)}, IsChinese());
+		Text(484, 131, 14, Label, Mint, true, 0, false, true);
 	}
 	else
 	{
-		Text(484,
-			131,
-			14,
-			Custom ? "Use the arrows to change a rule." : "Select a map to make your first attempt.",
-			Muted);
+		Text(484, 131, 14, Custom ? "Options.RuleHelp" : "Options.MapHelp", Muted);
 	}
 
-	const std::string Labels[] = {
-		"Difficulty", "Objective", "Starting cash", "Time limit", "Turret limit", "Wave sizes", "Speed (px/s)"};
+	const std::string Labels[] = {"Options.Difficulty",
+		"Options.Objective",
+		"Options.StartingCash",
+		"Options.TimeLimit",
+		"Options.TurretLimit",
+		"Options.WaveSizes",
+		"Options.SpeedPxS"};
 	const std::string Values[] = {RankName(Goal.Rank),
-		Objective(Goal),
+		Objective(Goal, IsChinese()),
 		"$" + std::to_string(Goal.Cash),
-		Goal.Seconds == 0 ? "Unlimited" : Clock(Goal.Seconds),
-		Goal.TowerLimit == 0 ? "Unlimited" : std::to_string(Goal.TowerLimit),
-		CycleText(Goal.Sizes),
-		CycleText(Goal.Speeds)};
+		Goal.Seconds == 0 ? "Options.Unlimited" : Clock(Goal.Seconds),
+		Goal.TowerLimit == 0 ? "Options.Unlimited" : std::to_string(Goal.TowerLimit),
+		CycleText(Goal.Sizes, true),
+		CycleText(Goal.Speeds, false)};
 
 	for (int Row = 0; Row < 7; ++Row)
 	{
 		const double Edge = 160 + Row * 42;
 		Line(484, Edge, 892, Edge, Slate);
 		Text(484, Edge + 11, 16, Labels[Row], Muted);
-		Text(759, Edge + 10, 17, Values[Row], Paper, true, 184, true);
+		Text(759, Edge + 10, 17, Values[Row], Paper, true, 184, true, Row == 1 && (Goal.KillGoal || Goal.WaveGoal));
 
 		if (Custom)
 		{
@@ -343,42 +445,35 @@ void Stage::ChallengeMenu()
 		}
 	}
 
-	Button(484, 477, 408, 46, "Choose map", ChooseMap, true);
+	Button(484, 477, 408, 46, "Options.ChooseMap", ChooseMap, true);
 }
 
 void Stage::Options()
 {
-	Header("Settings");
-	Button(630,
-		18,
-		180,
-		32,
-		IsChinese() ? "语言    /    English" : (HasChinese ? "Language    /    中文" : "English"),
-		5,
-		false,
-		HasChinese);
+	Header("Battle.Settings");
+	Button(630, 18, 180, 32, HasChinese ? "Options.LanguageSwitch" : "Menu.English", 5, false, HasChinese);
 	Plate(28, 88, 430, 384, Panel, 10);
 	Plate(478, 88, 434, 384, Panel, 10);
 	Insignia(18, 425, 118, 20, Muted);
 	Insignia(2, 875, 118, 20, Muted);
-	Text(48, 105, 21, "Gameplay", Amber, true);
-	Text(498, 105, 21, IsChinese() ? "音频" : "Audio", Amber, true);
-	const std::string Labels[] = {"Game speed",
-		"Wave interval",
-		"Send on clear",
-		"Remember waves",
-		"Sound effects",
-		"Volume",
-		"Stereo width",
-		"Wave alert"};
+	Text(48, 105, 21, "Options.Gameplay", Amber, true);
+	Text(498, 105, 21, "Options.Audio", Amber, true);
+	const std::string Labels[] = {"Options.GameSpeed",
+		"Options.WaveInterval",
+		"Options.SendOnClear",
+		"Options.RememberWaves",
+		"Options.SoundEffects",
+		"Options.Volume",
+		"Options.StereoWidth",
+		"Options.WaveAlert"};
 	const std::string Values[] = {std::to_string(Prefs.TimeScale) + "%",
-		Amount(Prefs.WaveSpace) + " s",
-		Prefs.WaveFollow ? "On" : "Off",
-		Prefs.WaveRemember ? "On" : "Off",
-		Prefs.Sound ? "On" : "Off",
+		Strings::Format("Pattern.S2", {Amount(Prefs.WaveSpace)}, IsChinese()),
+		Prefs.WaveFollow ? "Options.On" : "Options.Off",
+		Prefs.WaveRemember ? "Options.On" : "Options.Off",
+		Prefs.Sound ? "Options.On" : "Options.Off",
 		std::to_string(Prefs.SoundVolume) + "%",
 		std::format("{:.1f}", Prefs.SoundPan),
-		Prefs.SoundNextWave ? "On" : "Off"};
+		Prefs.SoundNextWave ? "Options.On" : "Options.Off"};
 
 	for (int Row = 0; Row < 8; ++Row)
 	{
@@ -393,12 +488,12 @@ void Stage::Options()
 
 		if (Toggle)
 		{
-			Button(Start + 227, Edge + 6, 163, 32, Values[Row], Code, Values[Row] == "On", Enabled);
+			Button(Start + 227, Edge + 6, 163, 32, Values[Row], Code, Values[Row] == "Options.On", Enabled);
 		}
 		else
 		{
 			Button(Start + 227, Edge + 6, 33, 32, "-", Code, false, Enabled);
-			Text(Start + 309, Edge + 12, 17, Values[Row], Enabled ? Mint : Muted, true, 90, true);
+			Text(Start + 309, Edge + 12, 17, Values[Row], Enabled ? Mint : Muted, true, 90, true, true);
 			Button(Start + 357, Edge + 6, 33, 32, "+", Code + 1, false, Enabled);
 		}
 	}
@@ -429,25 +524,11 @@ void Stage::Options()
 		Box(Start, 396 - Height / 2, 5, 1, Prefs.Sound ? Paper : Muted);
 	}
 
-	Text(48,
-		344,
-		15,
-		Prefs.WaveFollow ? "Clearing the road sends the next wave early."
-						 : "The next wave waits for the timer or the Space key.",
-		Muted,
-		false,
-		380);
-	Text(48,
-		393,
-		15,
-		Prefs.WaveRemember ? "New games use this wave interval and send rule."
-						   : "New games reset to a 20-second interval with Send on clear off.",
-		Muted,
-		false,
-		375);
-	Text(28, 507, 15, "Hold Shift to adjust numbers in larger steps.", Muted);
-	Button(544, 494, 167, 40, "Restore defaults", RestoreDefaults);
-	Button(724, 494, 188, 40, "Save and return", ApplyChanges, true);
+	Text(48, 344, 15, Prefs.WaveFollow ? "Options.SendOnClearHint" : "Options.SendOnTimerHint", Muted, false, 380);
+	Text(48, 393, 15, Prefs.WaveRemember ? "Options.RememberHint" : "Options.ResetHint", Muted, false, 375);
+	Text(28, 507, 15, "Options.ShiftHint", Muted);
+	Button(544, 494, 167, 40, "Options.RestoreDefaults", RestoreDefaults);
+	Button(724, 494, 188, 40, "Options.SaveAndReturn", ApplyChanges, true);
 }
 
 static std::string RecordTitle(const std::string& Key)
@@ -472,7 +553,7 @@ static std::string RecordTitle(const std::string& Key)
 		}
 	}
 
-	return "Custom challenge";
+	return "Options.CustomChallenge";
 }
 
 static std::string DateText(std::int64_t Timestamp)
@@ -490,13 +571,14 @@ static std::string DateText(std::int64_t Timestamp)
 
 void Stage::Journal()
 {
-	Header("Personal records");
+	Header("Options.PersonalRecords");
 	const PlayerProgress& Progress = User.GetProgress();
 	const std::map<std::string, GameRecord>& Records = User.GetRecords();
 	const int Cleared = static_cast<int>(std::ranges::count(Progress.ChallengesWon, true));
 	const int Ranks = static_cast<int>(std::ranges::count(Progress.Completed, true));
 	const int Pages = std::max(1, (static_cast<int>(Records.size()) + PageSize - 1) / PageSize);
-	const std::string Names[] = {"Difficulty clears", "Challenges won", "Maps saved", "Personal bests"};
+	const std::string Names[] = {
+		"Options.DifficultyClears", "Options.ChallengesWon", "Options.MapsSaved", "Options.PersonalBests"};
 	const std::string Counts[] = {std::format("{} / 4", Ranks),
 		std::format("{} / 14", Cleared),
 		std::to_string(User.GetMaps().size()),
@@ -512,14 +594,18 @@ void Stage::Journal()
 
 	if (Records.empty())
 	{
-		Text(28, 197, 22, "Your first run", Amber, true);
-		Text(28, 230, 16, "Finish a game to save your best result for that mode on this computer.", Muted);
-		const std::string Goals[] = {"Open the quick tutorial",
-			"Get 2,000 kills in one normal game",
-			"Get 4,000 kills on Medium",
-			"Get 4,000 kills on Hard",
-			"Complete Easy, Medium and Hard"};
-		const std::string Rewards[] = {"Challenges", "Extreme mode", "Sandbox", "Super sandbox", "Mod editing"};
+		Text(28, 197, 22, "Options.YourFirstRun", Amber, true);
+		Text(28, 230, 16, "Journal.SaveHint", Muted);
+		const std::string Goals[] = {"Options.OpenTheQuickTutorial",
+			"Journal.ExtremeGoal",
+			"Journal.SandboxGoal",
+			"Journal.SuperSandboxGoal",
+			"Options.CompleteEasyMediumAndHard"};
+		const std::string Rewards[] = {"Options.Challenges",
+			"Options.ExtremeMode",
+			"Options.Sandbox",
+			"Options.SuperSandbox",
+			"Options.ModEditing"};
 		const bool Ready[] = {Progress.ChallengeOpen,
 			Progress.ExtremeOpen,
 			Progress.SandboxOpen,
@@ -533,13 +619,19 @@ void Stage::Journal()
 			Disc(41, Edge + 25, 4, Ready[Row] ? Mint : Slate);
 			Text(61, Edge + 14, 17, Goals[Row], Paper);
 			Text(585, Edge + 14, 17, Rewards[Row], Ready[Row] ? Mint : Muted, true);
-			Text(818, Edge + 15, 15, Ready[Row] ? "Unlocked" : "Locked", Ready[Row] ? Mint : Muted);
+			Text(818, Edge + 15, 15, Ready[Row] ? "Options.Unlocked" : "Options.Locked", Ready[Row] ? Mint : Muted);
 		}
 
 		return;
 	}
 
-	const std::string Columns[] = {"Mode", "Map", "Wave", "Kills", "Spent", "Score", "Date"};
+	const std::string Columns[] = {"Options.Mode",
+		"Options.Map",
+		"Options.Wave",
+		"Journal.Kills",
+		"Options.Spent",
+		"Options.Score",
+		"Options.Date"};
 	constexpr double Centres[] = {111, 270, 389, 468, 568, 708, 851};
 	constexpr double Widths[] = {150, 144, 68, 70, 112, 150, 104};
 
@@ -579,8 +671,8 @@ void Stage::Journal()
 		}
 	}
 
-	Text(28, 509, 15, "Score equals cash spent times kills. Kill targets use your best kill count.", Muted);
-	Button(668, 499, 72, 36, "Prev", PreviousRecords, false, Index > 0);
+	Text(28, 509, 15, "Journal.ScoreHint", Muted);
+	Button(668, 499, 72, 36, "Options.Prev", PreviousRecords, false, Index > 0);
 	Text(790, 507, 16, std::format("{} / {}", Index + 1, Pages), Paper, true, 80, true);
-	Button(840, 499, 72, 36, "Next", NextRecords, false, Index + 1 < Pages);
+	Button(840, 499, 72, 36, "Weapon.Next", NextRecords, false, Index + 1 < Pages);
 }

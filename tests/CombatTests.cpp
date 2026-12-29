@@ -1,3 +1,4 @@
+#include "TestSuites.h"
 #include "Combat.h"
 #include "Random.h"
 #include <cmath>
@@ -18,13 +19,16 @@ class CombatTests final
 		static void Combinations();
 		static void Edges();
 		static void Impacts();
+		static void LaserPriority();
 		static void Launchers();
 		static void Napalm();
 		static void NapalmMoving();
 		static void Payloads();
 		static void Rail();
+		static void RocketSplash();
 		static void SpecialWeapons();
 		static void StableExpiry();
+		static void Tazer();
 
 	protected:
 		static Tower& Add(World& State, int Type, Vec Pos, bool Max = false);
@@ -256,8 +260,23 @@ void CombatTests::Chain()
 	Add(State, 1, {40, 140});
 	Attacker(State, {160, 100});
 	Combat::Refresh(State);
-	Run(State, 70);
-	Check(State.Shots == 3 && State.Enemies[0].Hp == 1e10 - 25 * 3.5, "laser cycle reserves direct neighbors once");
+
+	for (int Volley = 1; Volley <= 5; ++Volley)
+	{
+		State.Time = Volley;
+		Combat::Step(State, 1.0 / 60);
+		Check(State.Shots == 3 * Volley && State.Enemies[0].Hp == 1e10 - Volley * 25 * 3.5,
+			"laser cycle reserves direct neighbors once per exact cooldown");
+		Check(State.Towers[1].Assists == Volley && State.Towers[2].Assists == Volley && State.Effects.size() == 3,
+			"one visible beam per tower on every volley");
+	}
+
+	State.Time = 6;
+	State.Towers[1].NextShot += FrameClock::Precision() * 0.5;
+	State.Towers[2].NextShot += FrameClock::Precision() * 2;
+	Combat::Step(State, 1.0 / 60);
+	Check(State.Towers[1].Assists == 6 && State.Towers[2].Assists == 5 && State.Shots == 17,
+		"laser links tolerate clock rounding without spending an unready neighbor");
 
 	State = {};
 	Add(State, 1, {100, 100}).Upgrades[1] = 1;
@@ -300,7 +319,7 @@ void CombatTests::Combinations()
 			}
 		}
 
-		Attacker(State, {150, 100});
+		Attacker(State, Item.Key == "tazer_bfg" ? Vec{100, 150} : Vec{150, 100});
 		Combat::Refresh(State);
 		World Standalone = State;
 		const int UnitId = Add(Standalone, 15, {120, 110}).Id;
@@ -315,6 +334,15 @@ void CombatTests::Combinations()
 		if (Item.Key == "rocket_bfg")
 		{
 			Check(State.Towers[2].Assists + State.Towers[3].Assists == 1, "one red helper spent in Rocket BFG");
+		}
+		else if (Item.Key == "tazer_bfg")
+		{
+			Check(State.Towers[0].Angle == 0 && !State.Rounds.empty() && std::abs(State.Rounds[0].Angle - 90) < 1e-8,
+				"tazer BFG launches toward the target without turning the tower");
+		}
+		else if (Item.Key == "tazer_rocket")
+		{
+			Check(State.Towers.back().Angle == 0, "tazer combo helper keeps its orientation");
 		}
 
 		Check(std::abs(State.Towers[0].NextCombo - State.Time - Item.Recharge) < 1e-6, Item.Name + " cooldown");
@@ -398,7 +426,7 @@ void CombatTests::Edges()
 
 				if (Hit)
 				{
-					Check(State.Effects.size() == 1, "ordinary rocket hit leaves no blast");
+					Check(State.Effects.size() == 1, "rocket without a blast payload leaves only exhaust");
 
 					World Ignition;
 					Attacker(Ignition, {100 + Offset, 100});
@@ -436,7 +464,12 @@ void CombatTests::Impacts()
 	Attacker(State, {170, 130});
 	Combat::Refresh(State);
 	State.Time = 2;
+	// Keep helpers available for the combo, without a separate normal attack in this step.
+	State.Towers[1].LastUpdate = State.Time;
+	State.Towers[2].LastUpdate = State.Time;
 	Combat::Step(State, 1.0 / 60);
+	Check(State.Rounds.size() == 1 && State.Rounds[0].Damage == 1000 && State.Rounds[0].Blast == 100,
+		"poison rocket carries the configured direct and blast damage");
 
 	for (Tower& Gun : State.Towers)
 	{
@@ -451,12 +484,115 @@ void CombatTests::Impacts()
 	Check(State.Rounds.size() == 1 && State.Rounds[0].Type == World::Round::Kind::Blast,
 		"poison rocket ignites at impact");
 	Check(std::abs(State.Rounds[0].Next - State.Time - 0.08) < 1e-9, "80 ms poison expansion");
+	World::Round Gas = State.Rounds[0];
 	Run(State, 4);
-	Check(State.Enemies[1].Slow == 1, "poison blast expands before hitting");
+	Check(State.Enemies[0].Hp == 1e10 - 1000 && State.Enemies[1].Hp == 1e10 && State.Enemies[1].Slow == 1,
+		"poison rocket deals direct damage before the blast");
 	Run(State, 1);
-	Check(State.Enemies[1].Hp == 1e10 - 100 && State.Enemies[1].Slow == 0.5, "poison gas divides speed");
+	Check(State.Enemies[0].Hp == 1e10 - 1100 && State.Enemies[1].Hp == 1e10 - 100 && State.Enemies[0].Slow == 0.5 &&
+			State.Enemies[1].Slow == 0.5,
+		"poison gas damages and slows both the original and nearby targets");
+	Run(State, 30);
+	Gas.Birth = State.Time;
+	Gas.Next = State.Time + 0.25;
+	State.Rounds.push_back(Gas);
+	Run(State, 15);
+	Check(State.Enemies[1].Hp == 1e10 - 200 && State.Enemies[1].Slow == 0.5,
+		"repeated gas deals damage but cannot further reduce speed");
+	Check(std::abs(State.Enemies[1].GasUntil - State.Time - 1) < 1e-8, "gas refresh starts at the last impact");
+	Run(State, 59);
+	Check(State.Enemies[1].Slow == 0.5 && State.Enemies[1].Hp == 1e10 - 200, "gas holds without a damage tick");
+	Run(State, 1);
+	Check(State.Enemies[1].Slow == 1 && State.Enemies[1].GasUntil == 0, "gas expires without banking time");
+
+	State = {};
+	Add(State, 3, {100, 100});
+	Attacker(State, {100, 150});
+	Gas.Pos = State.Enemies[0].Pos;
+	Gas.Birth = 0;
+	Gas.Next = 0.5;
+	State.Rounds.push_back(Gas);
+	Combat::Refresh(State);
 	Run(State, 60);
-	Check(std::abs(State.Enemies[1].Slow * 60 - 32) < 1e-6, "poison recovers at two units per second");
+	State.Towers.clear();
+	Check(State.Enemies[0].TazerPenalty > 0 && State.Enemies[0].Slow == 0.5, "gas and shock do not stack");
+	Run(State, 30);
+	Check(State.Enemies[0].GasUntil == 0 && State.Enemies[0].Slow > 0.5 && State.Enemies[0].Slow < 0.9,
+		"gas expiry exposes the remaining electric slow");
+	Run(State, 30);
+	Check(State.Enemies[0].Slow == 1, "electric expiry restores normal speed");
+}
+
+void CombatTests::LaserPriority()
+{
+	World State;
+	Add(State, 1, {100, 100});
+	Add(State, 1, {100, 180});
+	Attacker(State, {185, 100});
+	Combat::Refresh(State);
+	State.Time = 0.98;
+	Combat::Step(State, 0.98);
+	Tower& Neighbor = State.Towers[1];
+	Check(State.Towers[0].TargetId == 1 && Neighbor.TargetId < 0, "only the lead laser has a lock");
+
+	// The second enemy enters after the last scan but before the first laser finishes reloading.
+	Attacker(State, {185, 180});
+	State.Time = 1;
+	Combat::Step(State, 0.02);
+	Check(State.Shots == 1 && Neighbor.Assists == 0 && Neighbor.TargetId < 0 && Neighbor.NextShot == 1 &&
+			State.Enemies[0].Hp == 1e10 - 25,
+		"new local target preserves the neighbor's ready shot without forcing an early scan");
+	State.Time = 1.05;
+	Combat::Step(State, 0.05);
+	Check(Neighbor.TargetId == 2 && Neighbor.Shots == 1 && State.Enemies[1].Hp == 1e10 - 25,
+		"neighbor fires at its own target on the next scan");
+
+	// An existing lock includes both edges. A new target on either edge cannot be acquired.
+	World Edge;
+	Add(Edge, 1, {100, 100});
+	Add(Edge, 1, {100, 180});
+	Attacker(Edge, {185, 100});
+	Attacker(Edge, {200, 180});
+	Combat::Refresh(Edge);
+	Tower& Laser = Edge.Towers[1];
+	Laser.Arc = 90;
+	Laser.Direction = 45;
+	Laser.TargetId = 2;
+	Edge.Time = 1;
+	Combat::Step(Edge, 1);
+	Check(Laser.Assists == 0 && Edge.Enemies[1].Hp == 1e10 - 25, "locked laser keeps its target on both edges");
+	Laser.TargetId = -1;
+	Edge.Enemies[1].Pos.X = 185;
+	Edge.Time = 2;
+	Combat::Step(Edge, 1);
+	Check(Laser.Assists == 1, "an unlocked target on the firing arc edge allows a relay");
+	Laser.Arc = 360;
+	Edge.Enemies[1].Pos.X = 200;
+	Edge.Time = 3;
+	Combat::Step(Edge, 1);
+	Check(Laser.Assists == 2, "an unlocked target on the range edge allows a relay");
+	Laser.TargetId = 777;
+	Edge.Enemies[1].Pos.X = 185;
+	Edge.Time = 4;
+	Combat::Step(Edge, 1);
+	Check(Laser.Assists == 2 && Laser.TargetId == 2, "stale laser lock can be replaced by another local target");
+	Edge.Enemies[1].Hp = 0;
+	Edge.Time = 5;
+	Combat::Step(Edge, 1);
+	Check(Laser.Assists == 3, "a dead target does not prevent a relay");
+
+	World Network;
+	Add(Network, 1, {100, 100});
+	Add(Network, 1, {100, 180});
+	Add(Network, 1, {100, 260});
+	Attacker(Network, {185, 100});
+	Attacker(Network, {185, 260});
+	Combat::Refresh(Network);
+	Network.Time = 1;
+	Combat::Step(Network, 1);
+	Check(Network.Towers[1].Assists == 1 && Network.Towers[2].Assists == 0 &&
+			Network.Enemies[0].Hp == 1e10 - 25 * 2.25 && Network.Enemies[1].Hp == 1e10 - 25,
+		"recursive laser chain stops at a tower with its own target");
 }
 
 void CombatTests::Launchers()
@@ -495,6 +631,8 @@ void CombatTests::Launchers()
 
 		Check(State.Towers[0].LastMuzzle.X == Shot.Pos.X && State.Towers[0].LastMuzzle.Y == Shot.Pos.Y,
 			"rocket flash starts at the active port");
+		Check(Shot.Waiting && Shot.Radius == 80 && Shot.Blast == State.Towers[0].Damage * 0.5,
+			"reserve rocket carries upgraded splash damage");
 		Check(std::abs(Shot.Pos.X - 113.3) < 1e-6 && std::abs(Shot.Pos.Y - Ports[Index]) < 1e-6, "alternating ports");
 	}
 
@@ -1039,6 +1177,36 @@ void CombatTests::Rail()
 	}
 }
 
+void CombatTests::RocketSplash()
+{
+	World State;
+	Add(State, 2, {100, 100});
+	Attacker(State, {180, 100});
+	Attacker(State, {231, 100}).Hp = 20;
+	Attacker(State, {180, 180});
+	Attacker(State, {239, 159});
+	Combat::Refresh(State);
+	Run(State, 75);
+	Check(State.Rounds.size() == 1 && State.Rounds[0].Type == RoundKind::Rocket, "ordinary rocket launched");
+
+	for (int Tick = 0; Tick < 40 && !State.Rounds.empty() && State.Rounds[0].Type == RoundKind::Rocket; ++Tick)
+	{
+		Run(State, 1);
+	}
+
+	Check(State.Rounds.size() == 1 && State.Rounds[0].Type == RoundKind::Blast && State.Enemies[0].Hp == 1e10 - 50,
+		"ordinary rocket applies direct damage on contact");
+	Check(!State.Effects.empty() && State.Effects.back().Type == 16 && State.Effects.back().Radius == 80 &&
+			State.Effects.back().From.X == 180 && State.Effects.back().From.Y == 100,
+		"visible blast expands from the target");
+	Run(State, 4);
+	Check(State.Enemies[1].Hp == 20, "splash waits for blast expansion");
+	Run(State, 1);
+	Check(State.Rounds.empty() && State.Enemies[0].Hp == 1e10 - 50, "main target takes direct damage only");
+	Check(State.Enemies[1].Hp == -5 && State.Towers[0].Kills == 1, "splash reaches a normally spaced neighbor");
+	Check(State.Enemies[2].Hp == 1e10 - 25 && State.Enemies[3].Hp == 1e10, "splash has an inclusive circular edge");
+}
+
 void CombatTests::SpecialWeapons()
 {
 	World State;
@@ -1123,6 +1291,79 @@ void CombatTests::StableExpiry()
 	Check(State.Effects.empty() && State.Rewards.empty(), "last effects and rewards expire together");
 }
 
+void CombatTests::Tazer()
+{
+	World State;
+	Add(State, 3, {100, 100});
+	Attacker(State, {100, 150}).Speed = 80;
+	Combat::Refresh(State);
+	Run(State, 60);
+	Check(State.Towers[0].Angle == 0 && State.Towers[0].Shots == 1, "tazer fires sideways without turning");
+	const double First = State.Enemies[0].Slow;
+	Check(std::abs(First * 80 - 58.7) < 1e-6, "tazer combines percentage, poison and charge");
+	State.Towers[0].Charge = 90;
+	Run(State, 60);
+	Check(State.Shots == 2 && State.Enemies[0].Slow == First && std::abs(State.Enemies[0].TazerUntil - 3) < 1e-8,
+		"an exact-deadline hit with different charge refreshes only the timer");
+	Run(State, 180);
+	Check(State.Shots == 5 && State.Enemies[0].Slow == First, "sustained fire never stacks");
+	State.Towers[0].Enabled = false;
+	Run(State, 59);
+	Check(State.Enemies[0].Slow == First, "the last shot holds its full duration");
+	Run(State, 1);
+	Check(State.Enemies[0].Slow == 1 && State.Enemies[0].TazerUntil == 0, "full speed at expiry");
+
+	State = {};
+	State.Mods["TurretYellow.weapon_rate"] = 120;
+	Add(State, 3, {100, 100});
+	Add(State, 3, {110, 100}).Charge = 90;
+	Attacker(State, {100, 150}).Speed = 80;
+	Combat::Refresh(State);
+	Run(State, 30);
+	const double Pair = State.Enemies.front().Slow;
+	Check(State.Shots == 2 && std::abs(Pair * 80 - 58.85) < 1e-6, "simultaneous towers apply one slow");
+	Run(State, 30);
+	Check(State.Shots == 4 && State.Enemies[0].Slow == Pair && std::abs(State.Enemies[0].TazerUntil - 2) < 1e-8,
+		"half-second refresh is measured from the last impact");
+	State.Towers.clear();
+	Run(State, 59);
+	Check(State.Enemies[0].Slow == Pair, "the original deadline does not clear a refreshed effect");
+	Run(State, 1);
+	Check(State.Enemies[0].Slow == 1, "multiple hits do not bank extra time");
+
+	State = {};
+	State.Mods["TurretYellow.weapon_poison"] = 100;
+	Add(State, 3, {100, 100});
+	Attacker(State, {100, 150}).Speed = 80;
+	Combat::Refresh(State);
+	Run(State, 60);
+	Check(State.Enemies[0].Slow * 80 == 5, "a strong single hit respects the speed floor");
+
+	State = {};
+	State.Mods["TurretYellow.weapon_poison"] = 0;
+	Add(State, 3, {100, 100}).Upgrades[0] = 1;
+	Attacker(State, {100, 150});
+	Combat::Refresh(State);
+	Run(State, 70);
+	Check(State.Enemies[0].Hp < 1e10 && State.Enemies[0].Slow == 1, "disabled tazer slow stays off after upgrade");
+
+	State = {};
+	Add(State, 11, {150, 100});
+	Add(State, 3, {100, 200});
+	Attacker(State, {220, 100});
+	Combat::Refresh(State);
+	Check(Combat::Join(State, 1, 2), "targeter links tazer");
+	Run(State, 65);
+	Check(State.Towers[1].Shots == 1 && State.Towers[1].Angle == 0, "targeter fires tazer without turning it");
+
+	State = {};
+	Add(State, 13, {150, 100});
+	Add(State, 3, {100, 200});
+	Combat::Refresh(State);
+	Run(State, 65);
+	Check(State.Towers[0].Charges == 1 && State.Towers[1].Angle == 0, "fusion charges without turning tazer");
+}
+
 Tower& CombatTests::Add(World& State, int Type, Vec Pos, bool Max)
 {
 	Tower Gun;
@@ -1174,7 +1415,7 @@ void CombatTests::Run(World& State, int Ticks)
 	}
 }
 
-int main()
+int TestSuites::RunCombat()
 {
 	try
 	{
@@ -1186,13 +1427,16 @@ int main()
 		CombatTests::Combinations();
 		CombatTests::Edges();
 		CombatTests::Impacts();
+		CombatTests::LaserPriority();
 		CombatTests::Launchers();
 		CombatTests::Napalm();
 		CombatTests::NapalmMoving();
 		CombatTests::Payloads();
 		CombatTests::Rail();
+		CombatTests::RocketSplash();
 		CombatTests::SpecialWeapons();
 		CombatTests::StableExpiry();
+		CombatTests::Tazer();
 		std::cout
 			<< "Verified turret costs, upgrades, eight targeting modes, twenty combinations and special weapons.\n";
 		return 0;

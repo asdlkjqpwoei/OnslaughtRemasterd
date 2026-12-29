@@ -1,4 +1,6 @@
 #include "Stage.h"
+#include "Settings.h"
+#include "Strings.h"
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -13,19 +15,18 @@ void Stage::Battle()
 	Disc(21.9, 17.9, 1.35, Paper);
 	// Counter text always gets the original width. Drop its ornament first on
 	// very long waves, kill totals or balances, in either language.
-	const std::string Values[] = {"Wave   " + Amount(State.Wave),
-		"Kills   " + Amount(State.Kills),
-		"Lives   " + Amount(State.Lives),
-		"$" + Amount(State.Cash)};
-	constexpr double Centers[] = {371, 499, 642, 821};
+	const std::string Values[] = {Strings::Format("Pattern.Wave", {Amount(State.Wave)}, IsChinese()),
+		Strings::Format("Pattern.Kills2", {Amount(State.Kills)}, IsChinese()),
+		Strings::Format("Pattern.Lives", {Amount(State.Lives)}, IsChinese()),
+		"$" + std::to_string(State.Cash)};
+	constexpr double Centers[] = {371, 499, 642, 805};
 	constexpr double Markers[] = {325, 450, 588, 735};
 	const ImU32 Colors[] = {Amber, Coral, State.Lives <= 3 ? Coral : Mint, Amber};
 
 	for (int I = 0; I < 4; ++I)
 	{
 		const float Size = static_cast<float>((I == 3 ? 22 : 16) * Ratio);
-		const std::string Label = Localize(Values[I]);
-		const double Span = Heavy->CalcTextSizeA(Size, FLT_MAX, 0, Label.c_str()).x / Ratio;
+		const double Span = Heavy->CalcTextSizeA(Size, FLT_MAX, 0, Values[I].c_str()).x / Ratio;
 
 		if (Span * 0.5 + 12 < Centers[I] - Markers[I])
 		{
@@ -33,7 +34,8 @@ void Stage::Battle()
 		}
 	}
 
-	Text(36, 9, 17, FitName(LocalLevel ? State.Map.Name : Localize(State.Map.Name), 139), Paper, true, 0, false, true);
+	const bool CustomName = LocalLevel && (!TestingMap || !DraftName.empty());
+	Text(36, 9, 17, FitName(CustomName ? State.Map.Name : Localize(State.Map.Name), 139), Paper, true, 0, false, true);
 	Text(246,
 		11,
 		14,
@@ -42,10 +44,14 @@ void Stage::Battle()
 		true,
 		118,
 		true);
-	Text(371, 10, 16, Values[0], Paper, true, 117, true);
-	Text(499, 10, 16, Values[1], Paper, true, 127, true);
-	Text(642, 10, 16, Values[2], State.Lives <= 3 ? Coral : Mint, true, 120, true);
-	Text(821, 6, 22, Values[3], Amber, true, 194, true);
+	Text(371, 10, 16, Values[0], Paper, true, 117, true, true);
+	Text(499, 10, 16, Values[1], Paper, true, 127, true, true);
+	Text(642, 10, 16, Values[2], State.Lives <= 3 ? Coral : Mint, true, 120, true, true);
+	Text(Centers[3], 6, 22, Values[3], Amber, true, 148, true, true);
+	Area(714, 1, 224, 35, EditCash);
+	const bool CashHover = !CashEditor && Hover(714, 1, 224, 35);
+	Plate(891, 6, 38, 25, CashHover ? Amber : Slate, 4, true);
+	Text(910, 10, 14, "F2", CashHover ? Ink : Paper, true, 32, true);
 
 	for (int U : {185, 307, 431, 567, 710})
 	{
@@ -66,14 +72,14 @@ void Stage::Battle()
 	Canvas->PushClipRect(Pixel(BoardX, BoardY), Pixel(BoardX + 720, BoardY + 480), true);
 	DrawField();
 
-	if (Game.IsPaused() && !ShowTutorial)
+	if (Game.IsPaused() && !ShowTutorial && !CashEditor)
 	{
 		Box(BoardX, BoardY, 720, 480, IM_COL32(8, 19, 27, 116));
 		Plate(362, 240, 216, 81, Ink, 10);
-		Text(470, 252, 24, "Paused", Paper, true, 190, true);
-		Text(470, 287, 14, "Press P to resume", Amber, false, 185, true);
+		Text(470, 252, 24, "Battle.Paused", Paper, true, 190, true);
+		Text(470, 287, 14, "Battle.PressPToResume", Amber, false, 185, true);
 	}
-	else if (Hover(BoardX, BoardY, 720, 480) && (Tool >= 0 || Tool == -2) && Hit() < 0)
+	else if (!CashEditor && Hover(BoardX, BoardY, 720, 480) && (Tool >= 0 || Tool == -2) && Hit() < 0)
 	{
 		const Tower* Active = Game.FindTower(Selected);
 		const int Type = Tool >= 0 ? Tool : (Active ? Active->Type : -1);
@@ -83,35 +89,44 @@ void Stage::Battle()
 		Disc(X, Y, Radius, Clear ? IM_COL32(70, 168, 112, 38) : IM_COL32(215, 75, 60, 34));
 		Disc(X, Y, Radius, Clear ? Mint : Coral, 1.5);
 		Disc(X, Y, 20, Clear ? Mint : Coral, 3);
-		Turret(Type, X, Y, 1, -90, Clear ? 0xffffffff : 0xb0ffffff);
+
+		if (Tool >= 0)
+		{
+			Turret(Type, X, Y, 1, -90, Clear ? 0xffffffff : 0xb0ffffff);
+		}
 	}
 
 	Canvas->PopClipRect();
 	DrawTowerPanel();
-	Button(12, 626, 72, 30, "Settings", 2);
-	Button(90, 626, 70, 30, "Combos", 4);
-	Button(166, 626, 64, 30, "Keys", 3);
-	Button(236, 626, 64, 30, Prefs.Sound ? "Mute" : "Sound", 54);
-	Button(306, 626, 66, 30, "Range", 55, Range);
+	Button(12, 626, 72, 30, "Battle.Settings", 2);
+	Button(90, 626, 70, 30, "Battle.Combos", 4);
+	Button(166, 626, 64, 30, "Battle.Keys", 3);
+	Button(236, 626, 64, 30, Prefs.Sound ? "Battle.Mute" : "Battle.Sound", 54);
+	Button(306, 626, 66, 30, "Battle.Range", 55, Range);
 	Button(378,
 		626,
 		91,
 		30,
-		TutorialMode ? "Tutorial" : "Tower links",
+		TutorialMode ? "Battle.Tutorial" : "Battle.TowerLinks",
 		TutorialMode ? 57 : 56,
 		TutorialMode ? ShowTutorial : ComboView);
-	Button(475, 626, 79, 30, "Menu", 53);
-	Button(560, 626, 98, 30, Game.IsPaused() ? "Resume" : "Pause", 51, Game.IsPaused());
+	Button(475, 626, 79, 30, "Battle.Menu", 53);
+	Button(560, 626, 98, 30, Game.IsPaused() ? "Battle.Resume" : "Battle.Pause", 51, Game.IsPaused());
 	Button(664,
 		626,
 		264,
 		30,
-		std::format("Next wave    {:0.1f}s    [Space]", Game.GetWaveLeft()),
+		Strings::Format("Pattern.NextWaveSSpace", {std::format("{:0.1f}", Game.GetWaveLeft())}, IsChinese()),
 		52,
 		true,
-		!Game.IsPaused());
+		!Game.IsPaused(),
+		true);
 
-	if (ShowTutorial)
+	if (CashEditor)
+	{
+		DrawCashEditor();
+	}
+	else if (ShowTutorial)
 	{
 		Tutorial();
 	}
@@ -120,16 +135,12 @@ void Stage::Battle()
 void Stage::Controls()
 {
 	const bool Book = Screen == Page::Recipes;
-	Header(Book ? "Combo recipes" : "Field manual");
-	Button(654, 18, 160, 32, Book ? "Controls" : "Combo recipes", Book ? 3 : 4);
+	Header(Book ? "Battle.ComboRecipes" : "Battle.FieldManual");
+	Button(654, 18, 160, 32, Book ? "Battle.Controls" : "Battle.ComboRecipes", Book ? 3 : 4);
 
 	if (Book)
 	{
-		Text(28,
-			80,
-			16,
-			"Maximize damage. Group the listed weapons close together. The first weapon leads the attack.",
-			Muted);
+		Text(28, 80, 16, "Help.ComboInstructions", Muted);
 		int I = 0;
 
 		for (const Recipe& Item : Combat::Recipes())
@@ -151,33 +162,35 @@ void Stage::Controls()
 				}
 			}
 
-			Text(A + 404, B + 11, 14, std::format("{:g}s", Item.Recharge), Amber, true, 53, true);
+			const std::string Delay = Strings::Format("Pattern.S", {std::format("{:g}", Item.Recharge)}, IsChinese());
+			Text(A + 404, B + 11, 14, Delay, Amber, true, 53, true, true);
 			++I;
 		}
 
 		return;
 	}
 
-	static constexpr const char* Keys[][2] = {{"1 - 8", "Select a defense. Drag or click on the field."},
-		{"Shift + 1 - 8", "Select advanced weapons and modifiers."},
-		{"Left / Right", "Cycle unlocked towers. B or Enter builds."},
-		{"Shift + click", "Keep placing the same tower."},
-		{"Q / W / E", "Upgrade damage, range or rate."},
-		{"Shift + Q W E", "Buy all affordable levels of that upgrade."},
-		{"S  /  M", "Sell the selection or move it for $500."},
-		{"T  /  L", "Change targeting priority or lock mode."},
-		{"D  /  Shift + D", "Change firing arc or aim at the cursor."},
-		{"F  /  J", "Focus an attacker or link a targeter."},
-		{"P", "Pause or resume the current game."},
-		{"Space", "Call another wave immediately."},
-		{"R  /  C", "Show attack ranges or combo connections."},
-		{"I  /  G", "Toggle tower information or edit settings."},
-		{"H", "Show this field manual."},
-		{"Esc / right click", "Cancel placement or clear selection."},
-		{"Editor 1 / 2 / 3", "Move start, insert a waypoint or place base."},
-		{"Shift + 2", "Add a point near the start of the path."},
-		{"Editor arrows", "Move a point. Shift moves ten pixels."},
-		{"Backspace", "Delete a selected waypoint."}};
+	Text(455, 25, 16, "Help.CashEditor", Amber, true, 330, true);
+	static constexpr const char* Keys[][2] = {{"1 - 8", "Help.SelectDefense"},
+		{"Shift + 1 - 8", "Help.AdvancedWeapons"},
+		{"Battle.LeftRight", "Help.CycleTowers"},
+		{"Battle.ShiftClick", "Help.RepeatTower"},
+		{"Q / W / E", "Help.Upgrade"},
+		{"Shift + Q W E", "Help.UpgradeAll"},
+		{"S  /  M", "Help.SellOrMove"},
+		{"T  /  L", "Help.Targeting"},
+		{"D  /  Shift + D", "Help.Aiming"},
+		{"F  /  J", "Help.Focus"},
+		{"P", "Help.Pause"},
+		{"Battle.Space", "Help.NextWave"},
+		{"R  /  C", "Help.Connections"},
+		{"I  /  G", "Help.Settings"},
+		{"H", "Help.Manual"},
+		{"Battle.EscRightClick", "Help.Cancel"},
+		{"Help.EditorKeys", "Help.EditorTools"},
+		{"Shift + 2", "Help.Insert"},
+		{"Battle.EditorArrows", "Help.MovePoint"},
+		{"Battle.Backspace", "Help.DeletePoint"}};
 
 	for (int I = 0; I < 20; ++I)
 	{
@@ -239,65 +252,60 @@ void Stage::DrawTowerPanel()
 
 	if (!Gun || Over >= 0 || !Info || Tool >= 0)
 	{
-		static constexpr const char* Descriptions[] = {
-			"Fast direct cannon fire. Improve its attack rate for a steady defense.",
-			"Lasers chain between green towers. Place them close together.",
-			"Long-range guided rockets with splash damage.",
-			"Slows attackers. Useful at turns and near the base.",
-			"Increases the range of nearby weapons.",
-			"Boosts nearby weapon damage.",
-			"Trades damage for a faster attack rate.",
-			"Trades firing rate for greater range.",
-			"Raises the fire rate of nearby towers.",
-			"A powerful boost to nearby damage.",
-			"Trades range for high damage.",
-			"Link up to three weapons and coordinate their targets.",
-			"Long-range precision fire against single attackers.",
-			"Charges energy before releasing a powerful attack.",
-			"Pierces attackers along a line.",
-			"Consumes nearby eligible weapons to fire a combo."};
+		static constexpr const char* Descriptions[] = {"Description.Cannon",
+			"Description.Laser",
+			"Description.Rocket",
+			"Description.Tazer",
+			"Description.Ranger",
+			"Description.Boom",
+			"Description.SpeedEx",
+			"Description.RangerEx",
+			"Description.Speed",
+			"Description.BigBang",
+			"Description.BigBangEx",
+			"Description.Targeter",
+			"Description.Sniper",
+			"Description.Fusion",
+			"Description.Railgun",
+			"Description.Combonly"};
 		Text(375, 536, 17, Combat::Name(Preview), Paper, true);
-		Text(668, 536, 16, "$" + Amount(Cost), Cost > State.Cash ? Coral : Amber, true, 79, true);
+		Text(668, 536, 16, "$" + Amount(Cost), Game.CanSpend(Cost) ? Amber : Coral, true, 79, true);
 		Text(375, 562, 15, Descriptions[Preview], Muted, false, 324);
 		Line(710, 535, 710, 612, Slate);
 
 		if (!Game.IsUnlocked(Preview))
 		{
-			Text(817, 544, 15, "Unlock at " + Amount(Game.UnlockKills(Preview)) + " kills", Amber, true, 192, true);
+			const std::string Unlock =
+				Strings::Format("Pattern.UnlockAtKills", {Amount(Game.UnlockKills(Preview))}, IsChinese());
+			Text(817, 544, 15, Unlock, Amber, true, 192, true, true);
 		}
 		else if (Tool >= 0)
 		{
-			Button(723, 536, 192, 32, "Cancel placement", 58);
+			Button(723, 536, 192, 32, "Weapon.CancelPlacement", 58);
 		}
 		else
 		{
-			Text(817, 544, 15, "Select or drag to build", Mint, true, 190, true);
+			Text(817, 544, 15, "Weapon.SelectOrDragToBuild", Mint, true, 190, true);
 		}
 
 		if (Rules.Mode == GameMode::Challenge)
 		{
 			const Challenge& Goal = Rules.Goal;
-			Text(817,
-				581,
-				14,
-				"Target   " +
-					(Goal.KillGoal          ? Amount(Goal.KillGoal) + " kills"
-							: Goal.WaveGoal ? Amount(Goal.WaveGoal) + " waves"
-											: "Survive"),
-				Paper,
-				true,
-				190,
-				true);
+			const std::string Target = Goal.KillGoal
+				? Strings::Format("Pattern.TargetKills", {Amount(Goal.KillGoal)}, IsChinese())
+				: Goal.WaveGoal ? Strings::Format("Pattern.TargetWaves", {Amount(Goal.WaveGoal)}, IsChinese())
+								: Localize("UI.TargetSurvive");
+			Text(817, 581, 14, Target, Paper, true, 190, true, true);
 		}
 		else
 		{
-			Text(817, 581, 14, "Shift + click", Muted, true, 190, true);
+			Text(817, 581, 14, "Battle.ShiftClick", Muted, true, 190, true);
 		}
 
 		return;
 	}
 
-	const char* Axis[] = {"Damage", "Range", IsChinese() ? "攻击次数/分" : "Shots/min"};
+	const char* Axis[] = {"Weapon.Damage", "Battle.Range", "Battle.ShotsMin"};
 	const double Stats[] = {Gun->Damage, Gun->Range, Gun->Rate};
 
 	for (int I = 0; I < 3; ++I)
@@ -306,14 +314,10 @@ void Stage::DrawTowerPanel()
 		const double B = 533 + I * 28;
 		Text(370, B + 4, 13, Axis[I], Muted, false, 87);
 		Text(484, B + 4, 14, Amount(Stats[I]), Paper, true, 57, true);
-		Button(522,
-			B,
-			68,
-			25,
-			Fee < 0 ? "Max" : "$" + Amount(Fee),
-			60 + I,
-			Fee >= 0 && State.Cash >= Fee,
-			Fee >= 0 && State.Cash >= Fee);
+		const bool Affordable = Game.CanSpend(Fee);
+		const bool AtLimit = Fee >= 0 && Fee <= State.Cash && !Affordable;
+		const std::string Price = Fee < 0 ? "Weapon.Max" : AtLimit ? "Weapon.SpendLimit" : "$" + Amount(Fee);
+		Button(522, B, 68, 25, Price, 60 + I, Affordable, Affordable);
 	}
 
 	Line(602, 535, 602, 612, Slate);
@@ -321,23 +325,34 @@ void Stage::DrawTowerPanel()
 	Text(829,
 		533,
 		13,
-		std::format("Kills {}   Shots {}   Combos {}", Gun->Kills, Gun->Shots, Gun->Combos),
+		Strings::Format("Pattern.KillsShotsCombos",
+			{std::to_string(Gun->Kills), std::to_string(Gun->Shots), std::to_string(Gun->Combos)},
+			IsChinese()),
 		Muted,
 		false,
 		184,
+		true,
 		true);
-	static constexpr const char* Targets[] = {
-		"Nearest", "Farthest", "Weakest", "Strongest", "Slowest", "Fastest", "Oldest", "Newest"};
+	static constexpr const char* Targets[] = {"Weapon.Nearest",
+		"Weapon.Farthest",
+		"Weapon.Weakest",
+		"Weapon.Strongest",
+		"Weapon.Slowest",
+		"Weapon.Fastest",
+		"Weapon.Oldest",
+		"Weapon.Newest"};
 	Button(612, 555, 94, 27, Targets[Gun->TargetMode % 8], 63);
-	Button(711, 555, 62, 27, Gun->Reacquire ? "Auto" : "Lock", 64);
-	Button(778, 555, 80, 27, std::format("Arc   {:.0f}", Gun->Arc), 65);
-	Button(863, 555, 56, 27, "Aim", 69);
-	Button(612, 587, 62, 27, "Move", 67);
-	Button(679, 587, 100, 27, "Sell $" + Amount(std::ceil(Gun->Paid * 0.7)), 66);
+	Button(711, 555, 62, 27, Gun->Reacquire ? "Weapon.Auto" : "Weapon.Lock", 64);
+	const std::string Arc = Strings::Format("Pattern.Arc", {std::format("{:.0f}", Gun->Arc)}, IsChinese());
+	Button(778, 555, 80, 27, Arc, 65, false, true, true);
+	Button(863, 555, 56, 27, "Weapon.Aim", 69);
+	Button(612, 587, 62, 27, "Weapon.Move", 67);
+	const std::string Sell = Strings::Format("Pattern.Sell", {Amount(Settings::Refund(Gun->Paid))}, IsChinese());
+	Button(679, 587, 100, 27, Sell, 66, false, true, true);
 
 	if (Type == 11)
 	{
-		Button(784, 587, 135, 27, "Link weapon", 70);
+		Button(784, 587, 135, 27, "Weapon.LinkWeapon", 70);
 	}
 	else if (Type == 15)
 	{
@@ -348,11 +363,11 @@ void Stage::DrawTowerPanel()
 	}
 	else if (Type == 0 || Type == 3)
 	{
-		Button(784, 587, 135, 27, "Freak out", 68);
+		Button(784, 587, 135, 27, "Weapon.FreakOut", 68);
 	}
 	else
 	{
-		Button(784, 587, 135, 27, "Deselect", 58);
+		Button(784, 587, 135, 27, "Weapon.Deselect", 58);
 	}
 }
 
@@ -360,34 +375,42 @@ void Stage::Result()
 {
 	const World& State = Game.GetWorld();
 	const bool Leaving = Screen == Page::Quit;
-	Header(Leaving ? "Leave this game?" : Game.GetOutcome() == Outcome::Won ? "Mission complete" : "Game over");
+	Header(Leaving                              ? "Weapon.LeaveThisGame"
+			: Game.GetOutcome() == Outcome::Won ? "Weapon.MissionComplete"
+												: "Weapon.GameOver");
 	Plate(191, 116, 558, 320, Panel, 14);
-	Text(470, 143, 23, State.Map.Name, Paper, true, 480, true, LocalLevel);
+	Text(470, 143, 23, State.Map.Name, Paper, true, 480, true, LocalLevel && (!TestingMap || !DraftName.empty()));
 	Text(470, 183, 46, std::to_string(Game.GetScore()), Amber, true, 500, true);
-	Text(470, 237, 14, "SCORE    /    TOTAL SPENT  x  KILLS", Muted, true, 500, true);
+	Text(470, 237, 14, "Result.ScoreRule", Muted, true, 500, true);
 	Text(470,
 		285,
 		18,
-		std::format(
-			"{} waves     {} kills     {} shots     {} combos", State.Wave, State.Kills, State.Shots, State.Combos),
+		Strings::Format("Pattern.WavesKillsShotsCombos",
+			{std::to_string(State.Wave),
+				std::to_string(State.Kills),
+				std::to_string(State.Shots),
+				std::to_string(State.Combos)},
+			IsChinese()),
 		Paper,
 		true,
 		505,
+		true,
 		true);
 	Text(470,
 		322,
 		16,
-		"Time   " + Clock(State.Time) + "       Spent   $" + Amount(State.Spent),
+		Strings::Format("Pattern.TimeSpent", {Clock(State.Time), Amount(State.Spent)}, IsChinese()),
 		Muted,
 		false,
 		490,
+		true,
 		true);
-	Button(221, 375, 235, 39, TestingMap ? "Return to editor" : "Main menu", 90);
-	Button(469, 375, 250, 39, Leaving ? "Resume" : "Play again", Leaving ? 92 : 91, true);
+	Button(221, 375, 235, 39, TestingMap ? "Weapon.ReturnToEditor" : "Weapon.MainMenu", 90);
+	Button(469, 375, 250, 39, Leaving ? "Battle.Resume" : "Weapon.PlayAgain", Leaving ? 92 : 91, true);
 
 	if (Leaving)
 	{
-		Text(470, 461, 16, "Leaving ends the current round.", Muted, false, 600, true);
+		Text(470, 461, 16, "Weapon.LeavingEndsTheCurrentRound", Muted, false, 600, true);
 	}
 }
 
@@ -401,8 +424,10 @@ void Stage::Tutorial()
 	Box(A + 3, B + 5, W, H, IM_COL32(0, 0, 0, 45), 10);
 	Plate(A, B, W, H, Ink, 10);
 	Area(A, B, W, H, 85);
-	Text(A + 16, B + 13, 14, std::format("TUTORIAL   {:02}  /  36", TutorialIndex + 1), Amber, true);
-	Button(A + 228, B + 8, 65, 27, "Move", 84);
+	const std::string PageNumber =
+		Strings::Format("Pattern.TUTORIAL36", {std::format("{:02}", TutorialIndex + 1)}, IsChinese());
+	Text(A + 16, B + 13, 14, PageNumber, Amber, true, 0, false, true);
+	Button(A + 228, B + 8, 65, 27, "Weapon.Move", 84);
 	Button(A + 302, B + 8, 37, 27, "X", 83);
 	Text(A + 16, B + 46, 20, PageData.Title, Paper, true, 321);
 	const float LineHeight = Body->CalcTextSizeA(static_cast<float>(Ratio * 15),
@@ -412,9 +437,10 @@ void Stage::Tutorial()
 								 .y;
 	const double Size = LineHeight > 131 * Ratio ? 13 : 15;
 	Text(A + 16, B + 80, Size, PageData.Text, Paper, false, 320);
-	Button(A + 16, B + 224, 87, 32, "Previous", 80, false, TutorialIndex > 0);
-	Button(A + 112, B + 224, 103, 32, "Show me", 82, false, !PageData.Target.empty());
-	Button(A + 224, B + 224, 112, 32, TutorialIndex == 35 ? "Finish" : "Next", 81, true);
+	Button(A + 16, B + 224, 87, 32, "Weapon.Previous", 80, false, TutorialIndex > 0);
+	Button(A + 112, B + 224, 103, 32, "Weapon.ShowMe", 82, false, !PageData.Target.empty());
+	const bool Last = TutorialIndex + 1 == static_cast<int>(Session::Tutorial().size());
+	Button(A + 224, B + 224, 112, 32, Last ? "Weapon.Finish" : "Weapon.Next", 81, true);
 
 	if ((Elapsed < HighlightUntil || PageData.ShowNow) && !PageData.Target.empty())
 	{

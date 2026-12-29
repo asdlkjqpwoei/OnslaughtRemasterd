@@ -23,6 +23,12 @@ void Stage::ClearPointer()
 
 void Stage::Key(int Code, bool Shift)
 {
+	if (CashEditor)
+	{
+		CashInput(Code);
+		return;
+	}
+
 	if (Code == VK_ESCAPE)
 	{
 		Back();
@@ -81,7 +87,11 @@ void Stage::Key(int Code, bool Shift)
 		return;
 	}
 
-	if (Code >= '1' && Code <= '8')
+	if (Code == VK_F2)
+	{
+		OpenCashEditor();
+	}
+	else if (Code >= '1' && Code <= '8')
 	{
 		SelectTool(Code - '1' + (Shift ? 8 : 0));
 	}
@@ -191,7 +201,7 @@ void Stage::Key(int Code, bool Shift)
 	else if (Code == 'F')
 	{
 		Tool = -5;
-		Notice("Pick an attacker to focus all defenses.");
+		Notice("Notice.Focus");
 	}
 }
 
@@ -214,6 +224,20 @@ void Stage::Move(double A, double B)
 
 void Stage::Press(bool Right, bool Shift)
 {
+	if (CashEditor)
+	{
+		if (Right)
+		{
+			CashInput(VK_ESCAPE);
+		}
+		else
+		{
+			Pressed = Hit();
+		}
+
+		return;
+	}
+
 	if (Right)
 	{
 		if (Screen == Page::Battle)
@@ -309,7 +333,7 @@ void Stage::Wheel(int Steps)
 	{
 		WorkshopAction(Steps < 0 ? 3005 : 3006, false);
 	}
-	else if (Screen == Page::Battle)
+	else if (Screen == Page::Battle && !CashEditor)
 	{
 		for (int I = 0; I < 16; ++I)
 		{
@@ -327,6 +351,12 @@ void Stage::Wheel(int Steps)
 
 void Stage::Action(int Code, bool Shift)
 {
+	if (CashEditor)
+	{
+		CashInput(Code);
+		return;
+	}
+
 	if (Code == 5 && HasChinese)
 	{
 		Prefs.UseChinese = !Prefs.UseChinese;
@@ -465,7 +495,7 @@ void Stage::Action(int Code, bool Shift)
 			{
 				WaitingDelete = true;
 				CurrentMap = Item;
-				Notice("Select X again to remove this local map.");
+				Notice("Notice.ConfirmDelete");
 				return;
 			}
 
@@ -525,6 +555,10 @@ void Stage::Action(int Code, bool Shift)
 		Tool = -1;
 		Selected = -1;
 	}
+	else if (Code == EditCash)
+	{
+		OpenCashEditor();
+	}
 	else if (Code == 80 || Code == 81)
 	{
 		if (Code == 80)
@@ -553,7 +587,7 @@ void Stage::Action(int Code, bool Shift)
 		{
 			if (Game.GetWorld().Towers.empty())
 			{
-				Notice("Build a tower before using this hint.");
+				Notice("Notice.BuildTower");
 				return;
 			}
 
@@ -614,7 +648,7 @@ void Stage::Action(int Code, bool Shift)
 			else
 			{
 				Play(966);
-				Notice("Upgrade unavailable. Check cash, level or pause.");
+				Notice("Notice.UpgradeUnavailable");
 			}
 		}
 		else if (Code == 63)
@@ -644,7 +678,7 @@ void Stage::Action(int Code, bool Shift)
 		else if (Code == 67)
 		{
 			Tool = -2;
-			Notice("Pick a new position. Moving costs $500.");
+			Notice("Notice.MoveCost");
 		}
 		else if (Code == 68)
 		{
@@ -654,22 +688,22 @@ void Stage::Action(int Code, bool Shift)
 			}
 			else
 			{
-				Notice("Requires upgraded damage and rate, and sufficient cash.");
+				Notice("Notice.FreakRequirements");
 			}
 		}
 		else if (Code == 69)
 		{
 			Tool = -3;
-			Notice("Click a point to set the firing direction.");
+			Notice("Notice.Aim");
 		}
 		else if (Code == 70)
 		{
 			Tool = -4;
-			Notice("Select the tower to link to this targeter.");
+			Notice("Notice.LinkTarget");
 		}
 		else if (Code >= 71 && !Game.Fuse(Selected, Code - 71))
 		{
-			Notice("No eligible combo partners in range.");
+			Notice("Notice.NoEligibleComboPartnersInRange");
 		}
 	}
 }
@@ -678,7 +712,7 @@ void Stage::Place(Vec P, bool Shift)
 {
 	if (Game.IsPaused())
 	{
-		Notice("Press P to resume.");
+		Notice("Notice.PressPToResume");
 		return;
 	}
 
@@ -693,7 +727,7 @@ void Stage::Place(Vec P, bool Shift)
 
 		if (Id < 0)
 		{
-			Notice("Invalid placement or insufficient cash.");
+			Notice("Notice.InvalidPlacementOrInsufficientCash");
 			return;
 		}
 
@@ -715,7 +749,7 @@ void Stage::Place(Vec P, bool Shift)
 		}
 		else
 		{
-			Notice("Moving requires $500 and a free position.");
+			Notice("Notice.CannotMove");
 		}
 
 		return;
@@ -761,7 +795,7 @@ void Stage::Place(Vec P, bool Shift)
 
 		if (Target < 0 || !Game.Join(Selected, Target))
 		{
-			Notice("Select a targeter and a nearby weapon.");
+			Notice("Notice.SelectTargeter");
 		}
 		else
 		{
@@ -781,13 +815,13 @@ void Stage::SelectTool(int Type)
 {
 	if (!Game.IsUnlocked(Type))
 	{
-		Notice("This defense is still locked.");
+		Notice("Notice.ThisDefenseIsStillLocked");
 		return;
 	}
 
 	if (Game.IsPaused())
 	{
-		Notice("Press P to resume.");
+		Notice("Notice.PressPToResume");
 		return;
 	}
 

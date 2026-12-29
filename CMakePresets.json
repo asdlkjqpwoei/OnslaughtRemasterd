@@ -20,14 +20,7 @@
 			"resolvePackageReferences": "off",
 			"targets": [
 				"Onslaught2",
-				"CombatTests",
-				"SessionTests",
-				"ProfileTests",
-				"IntegrationTests",
-				"ChineseTests",
-				"LightingTests",
-				"RandomTests",
-				"ClockTests"
+				"Onslaught2Test"
 			],
 			"nativeToolOptions": [
 				"/restore",
@@ -43,14 +36,7 @@
 			"resolvePackageReferences": "off",
 			"targets": [
 				"Onslaught2",
-				"CombatTests",
-				"SessionTests",
-				"ProfileTests",
-				"IntegrationTests",
-				"ChineseTests",
-				"LightingTests",
-				"RandomTests",
-				"ClockTests"
+				"Onslaught2Test"
 			],
 			"nativeToolOptions": [
 				"/restore",

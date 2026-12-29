@@ -33,10 +33,12 @@ struct Enemy
 	int Type = 0;
 	int Bounty = 1;
 	double Slow = 1;
-	double SlowUntil = 0;
+	double TazerPenalty = 0;
+	double TazerUntil = 0;
 	double StunUntil = 0;
-	double Poison = 0;
-	double PoisonUntil = 0;
+	double GasUntil = 0;
+	double ImpactSlow = 1;
+	double RecoveryAt = 0;
 	Vec Goal;
 	double LegSpeed = 0;
 	double Scale = 1;
@@ -96,6 +98,14 @@ struct Tower
 	std::uint32_t Charges = 0;
 	std::uint32_t Freaks = 0;
 	Vec LastMuzzle;
+
+	// A turn follows the requested bearing. Firing freezes its angle before the muzzle is sampled.
+	double TurnStart = -1;
+	double TurnOrigin = 0;
+	double TurnVelocity = 0;
+	double TurnDuration = 0;
+	double FireTime = -1;
+	double FireAngle = 0;
 };
 
 enum class RoundKind

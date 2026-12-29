@@ -1,3 +1,5 @@
+#include "TestSuites.h"
+#include "Catalog.h"
 #include "Combat.h"
 #include "Session.h"
 
@@ -23,7 +25,9 @@ class ClockTests final
 {
 	public:
 		static void Boundaries();
+		static void Firing();
 		static void Pacing(const std::string& Name, bool Trace);
+		static void Turning();
 
 	protected:
 		static std::string Snapshot(const Session& Game);
@@ -104,6 +108,75 @@ void ClockTests::Boundaries()
 	Require(std::abs(Port.X - 145.9) <= 0.051 && std::abs(Port.Y - 302.25) <= 0.051, "muzzle orientation");
 }
 
+void ClockTests::Firing()
+{
+	SessionRules Rules;
+	Rules.Mode = GameMode::SuperSandbox;
+	Rules.Mods = {{"GameSettings.attacker_energy", 1000000},
+		{"TurretBlue.weapon_range", 800},
+		{"TurretGreen.weapon_range", 800},
+		{"TurretRed.weapon_range", 800}};
+
+	for (int Fps : {30, 60, 144, 180, 240})
+	{
+		for (int Type : {0, 1, 2, 12, 13, 14})
+		{
+			Session Game;
+			Require(Game.Start(Session::Maps().front(), Rules) && Game.Build(Type, {160, 310}) > 0 && Game.SendWave(),
+				"open firing test");
+			const Tower& Gun = Game.GetWorld().Towers.front();
+			const double Muzzle = Catalog::Get().Towers[Type].Muzzle;
+			const int Required = Type == 2 ? 4 : 1;
+
+			for (int I = 0; I < Fps * 8 && Gun.Shots < Required; ++I)
+			{
+				const int Previous = Gun.Shots;
+				Game.Step(1.0 / Fps);
+
+				if (Previous == Gun.Shots)
+				{
+					continue;
+				}
+
+				const double Visible = Game.DisplayAngle(Gun);
+				Require(Game.IsFiringFrame(Gun) && Visible == Gun.FireAngle, "first firing frame faces the launch");
+				Vec Tip = Combat::Forward(Gun.Pos, Visible, Muzzle);
+
+				if (Type == 2)
+				{
+					Tip = Combat::Forward(Tip, Visible + 90, Settings::Get().RocketPorts[Gun.Shots - 1]);
+				}
+
+				Require(Combat::Distance(Tip, Gun.LastMuzzle) < 1e-8, "visible muzzle coincides with launch port");
+
+				for (const World::Round& Shot : Game.GetWorld().Rounds)
+				{
+					if (Shot.Owner == Gun.Id && Shot.Birth == Gun.LastShot && Shot.LastMotion == 0)
+					{
+						Require(std::abs(std::remainder(Shot.Angle - Visible, 360.0)) < 1e-8,
+							"new projectile leaves along the barrel");
+					}
+				}
+			}
+
+			Require(Gun.Shots >= Required, "firing test must exercise each weapon");
+		}
+	}
+
+	Tower Launcher;
+	Launcher.Type = 2;
+	Launcher.Angle = -90;
+	Launcher.TurnSpeed = 270;
+	Launcher.MustFace = false;
+	Enemy Target;
+	Target.Pos = {0, 100};
+	const double Period = Settings::Get().ScanPeriod;
+	Require(!Combat::Aim(Launcher, Target, Period, 1, true), "a loaded launcher cannot fire through a half-turn");
+	Require(std::abs(Combat::FacingAt(Launcher, 1 + Period / 2)) < 1e-8, "accelerated half-turn has a midpoint");
+	Require(Combat::Aim(Launcher, Target, Period, 1 + Period, false) && Launcher.Angle == 90,
+		"loaded launcher aligned after the fast turn");
+}
+
 void ClockTests::Pacing(const std::string& Name, bool Trace)
 {
 	std::ifstream Source(Name + ".csv");
@@ -172,6 +245,73 @@ void ClockTests::Pacing(const std::string& Name, bool Trace)
 	}
 }
 
+void ClockTests::Turning()
+{
+	Tower Gun;
+	Gun.Angle = 179;
+	Combat::SetFacing(Gun, -179, 1);
+	const double Half = 1 + Settings::Get().ScanPeriod / 2;
+	const double Middle = Combat::FacingAt(Gun, Half);
+	Require(std::abs(std::abs(Middle) - 180) < 1e-8 && Gun.Angle == -179, "wrap via west without changing aim");
+	Combat::SetFacing(Gun, 140, Half);
+	Require(std::abs(Combat::FacingAt(Gun, Half) - Middle) < 1e-8, "retarget from the current visible pose");
+	Require(std::abs(Combat::FacingAt(Gun, Half + Settings::Get().ScanPeriod) - 140) < 1e-8, "finish the new turn");
+
+	Session Smooth;
+	SessionRules Rules;
+	Rules.Mode = GameMode::SuperSandbox;
+	Require(Smooth.Start(Session::Maps().front(), Rules), "open turn test");
+	const int Id = Smooth.Build(11, {160, 310});
+	Require(Id > 0, "build idle targeter");
+	const Tower& Targeter = *Smooth.FindTower(Id);
+	Require(Smooth.DisplayAngle(Targeter) == -90, "initial pose");
+	Smooth.Step(0.25);
+	Session Coarse = Smooth;
+	double Previous = Smooth.DisplayAngle(Targeter);
+	int Crossings = 0;
+
+	// Four and a fraction simulation steps separate scans. All intervening frames must move.
+	for (int Frame = 0; Frame < 540; ++Frame)
+	{
+		Smooth.Step(1.0 / 180);
+		const double Angle = Smooth.DisplayAngle(Targeter);
+		const double Advance = std::remainder(Angle - Previous, 360.0);
+		Require(std::abs(Advance - 0.5) < 1e-6, "smooth 180 Hz idle turn through scan deadlines");
+
+		if (Angle < Previous)
+		{
+			++Crossings;
+		}
+
+		if (Frame == 42)
+		{
+			Smooth.Pause(true);
+			Smooth.Step(3);
+			Require(Smooth.DisplayAngle(Targeter) == Angle, "pause freezes the in-between pose");
+			Smooth.Pause(false);
+		}
+
+		Previous = Angle;
+	}
+
+	Coarse.Step(3);
+	const Tower& Other = *Coarse.FindTower(Id);
+	Require(Crossings == 1 && std::abs(Smooth.DisplayAngle(Targeter) - Coarse.DisplayAngle(Other)) < 1e-8 &&
+			Targeter.Angle == Other.Angle,
+		"turning is independent of render pacing");
+
+	Session Cannon;
+	Rules.Mods = {{"TurretBlue.weapon_range", 800}, {"GameSettings.attacker_energy", 1000000}};
+	Require(Cannon.Start(Session::Maps().front(), Rules) && Cannon.Build(0, {160, 310}) > 0 && Cannon.SendWave(),
+		"open tracking test");
+	Cannon.Step(0.25);
+	const Tower& Tracked = Cannon.GetWorld().Towers.front();
+	const double Initial = Cannon.DisplayAngle(Tracked);
+	const double Aim = Tracked.Angle;
+	Cannon.Step(1.0 / 120);
+	Require(Tracked.Angle == Aim && Cannon.DisplayAngle(Tracked) != Initial, "tracking between simulation ticks");
+}
+
 std::string ClockTests::Snapshot(const Session& Game)
 {
 	const World& State = Game.GetWorld();
@@ -181,13 +321,16 @@ std::string ClockTests::Snapshot(const Session& Game)
 
 	for (const Tower& Gun : State.Towers)
 	{
-		Out << " T " << Gun.Angle << ' ' << Gun.TargetId << ' ' << Gun.NextShot << ' ' << Gun.LastUpdate;
+		Out << " T " << Gun.Angle << ' ' << std::round(Game.DisplayAngle(Gun) * 1e6) << ' ' << Gun.TargetId << ' '
+			<< Gun.NextShot << ' ' << Gun.LastUpdate;
 	}
 
 	for (const Enemy& Unit : State.Enemies)
 	{
 		Out << " E " << Unit.Id << ' ' << Unit.Pos.X << ' ' << Unit.Pos.Y << ' ' << Unit.Hp << ' ' << Unit.Goal.X << ' '
-			<< Unit.Goal.Y << ' ' << Unit.Waypoint << ' ' << Unit.Slow << ' ' << Unit.Progress;
+			<< Unit.Goal.Y << ' ' << Unit.Waypoint << ' ' << Unit.Slow << ' ' << Unit.TazerPenalty << ' '
+			<< Unit.TazerUntil << ' ' << Unit.GasUntil << ' ' << Unit.ImpactSlow << ' ' << Unit.RecoveryAt << ' '
+			<< Unit.Progress;
 	}
 
 	for (const World::Round& Shot : State.Rounds)
@@ -203,11 +346,13 @@ std::string ClockTests::Snapshot(const Session& Game)
 	return Out.str();
 }
 
-int main(int Count, char** Arguments)
+int TestSuites::RunClock(int Count, char** Arguments)
 {
 	try
 	{
 		ClockTests::Boundaries();
+		ClockTests::Firing();
+		ClockTests::Turning();
 		const bool Trace = Count > 1 && std::string(Arguments[1]) == "--standalone";
 		const int First = Trace ? 2 : 1;
 		Require(Count > First, "missing scenario");

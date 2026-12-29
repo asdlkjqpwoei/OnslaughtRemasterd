@@ -1,5 +1,5 @@
 #include "Stage.h"
-#include "Chinese.h"
+#include "Strings.h"
 #include <shlobj.h>
 #include <commdlg.h>
 #include <algorithm>
@@ -21,7 +21,7 @@ bool Stage::IsChinese() const
 
 std::string Stage::Localize(const std::string& Text) const
 {
-	return IsChinese() ? Chinese::Translate(Text) : Text;
+	return IsChinese() ? Strings::Chinese(Text) : Strings::English(Text);
 }
 
 void Stage::Initialize(HWND Owner, bool ProbeMode)
@@ -94,7 +94,7 @@ void Stage::UpdateCheckpoint()
 	if (!Writer.Finish())
 	{
 		SaveFailed = true;
-		Notice("Could not write local progress.");
+		Notice("Editor.CouldNotWriteLocalProgress");
 	}
 
 	if (CheckpointDue)
@@ -125,7 +125,7 @@ void Stage::WriteProgress(bool Background)
 
 	if (SaveFailed)
 	{
-		Notice("Could not write local progress.");
+		Notice("Editor.CouldNotWriteLocalProgress");
 	}
 }
 
@@ -226,7 +226,7 @@ void Stage::Frame(double Delta)
 		}
 	}
 
-	if (Elapsed < ToastUntil && !Toast.empty())
+	if (!CashEditor && Elapsed < ToastUntil && !Toast.empty())
 	{
 		const double NoticeY = Screen == Page::Battle ? BoardY + 436 : 538;
 		Plate(205, NoticeY, 530, 32, Ink, 6);
@@ -257,7 +257,7 @@ void Stage::Probe(bool Capture)
 		Canvas = ImGui::GetBackgroundDrawList();
 		Box(0, 0, 940, 580, Ink);
 		Text(32, 20, 24, "Onslaught 2", Paper, true);
-		Text(805, 26, 15, IsChinese() ? "防御塔与敌人" : "Towers and enemies", Mint, true, 202, true, true);
+		Text(805, 26, 15, "Preview.TowersAndEnemies", Mint, true, 202, true);
 		Line(32, 66, 908, 66, Slate);
 
 		for (int I = 0; I < 16; ++I)
@@ -288,7 +288,7 @@ void Stage::Probe(bool Capture)
 		Canvas = ImGui::GetBackgroundDrawList();
 		Box(0, 0, 940, 580, Ink);
 		Text(42, 30, 27, "Onslaught 2", Paper, true);
-		Text(42, 74, 17, IsChinese() ? "火箭塔" : "Rocket launcher", Mint, true);
+		Text(42, 74, 17, "Preview.RocketLauncher", Mint, true);
 		Line(42, 117, 898, 117, Slate);
 
 		for (int I = 0; I < 3; ++I)
@@ -298,9 +298,8 @@ void Stage::Probe(bool Capture)
 			Box(X - 134, 144, 268, 321, Panel, 14);
 			DrawTurret(2, X, 285, 6.2, -90, 0xffffffff, 1.12, Age, 1);
 			DrawTurret(2, X, 432, 1, -90, 0xffffffff, 1.12, Age, 1);
-			const char* English[] = {"Ready", "Fired", "Reloading"};
-			const char* Chinese[] = {"就绪", "发射后", "装填中"};
-			Text(X, 490, 19, IsChinese() ? Chinese[I] : English[I], Paper, true, 220, true);
+			const char* Labels[] = {"Preview.Ready", "Preview.Fired", "Preview.Reloading"};
+			Text(X, 490, 19, Labels[I], Paper, true, 220, true);
 		}
 
 		ImGui::Render();
@@ -311,7 +310,9 @@ void Stage::Probe(bool Capture)
 
 	if (HasChinese)
 	{
-		if (!IsChinese() || Localize("Easy") == "Easy")
+		const std::string SwitchLabel = Localize("Menu.SwitchLanguage");
+
+		if (!IsChinese() || Localize("Easy") != Strings::Chinese("Menu.Easy") || SwitchLabel == "Menu.SwitchLanguage")
 		{
 			throw std::runtime_error("Chinese startup failed");
 		}
@@ -319,7 +320,8 @@ void Stage::Probe(bool Capture)
 		Action(5);
 		Frame(0.01);
 
-		if (IsChinese() || Localize("Easy") != "Easy")
+		if (IsChinese() || Localize("Easy") != Strings::English("Menu.Easy") ||
+			Localize("Menu.SwitchLanguage") == SwitchLabel)
 		{
 			throw std::runtime_error("Language switch failed");
 		}
@@ -606,7 +608,7 @@ void Stage::Back()
 		if ((SaveFailed || Editor.IsChanged() || DraftName != Editor.GetLevel().Name) && Elapsed >= DiscardUntil)
 		{
 			DiscardUntil = Elapsed + 2.8;
-			Notice("Unsaved changes. Go back again to discard.");
+			Notice("Editor.DiscardHint");
 			return;
 		}
 
@@ -634,7 +636,7 @@ void Stage::Begin(const Level& Map)
 
 	if (!Prefs.WaveRemember)
 	{
-		Prefs.WaveSpace = 20;
+		Prefs.WaveSpace = Settings::WaveInterval();
 		Prefs.WaveFollow = false;
 	}
 
@@ -643,7 +645,7 @@ void Stage::Begin(const Level& Map)
 
 	if (!Game.Start(Map, Rules))
 	{
-		Notice("Check the route or challenge rules.");
+		Notice("Editor.CheckTheRouteOrChallengeRules");
 		return;
 	}
 
@@ -748,12 +750,19 @@ void Stage::Import(bool IsMod)
 	OPENFILENAMEW Dialog{};
 	Dialog.lStructSize = sizeof(Dialog);
 	Dialog.hwndOwner = Window;
-	const winrt::hstring Title = winrt::to_hstring(Localize(IsMod ? "Import a local mod" : "Import a local map"));
+	const winrt::hstring Title =
+		winrt::to_hstring(Localize(IsMod ? "Editor.ImportALocalMod" : "Editor.ImportALocalMap"));
 	Dialog.lpstrTitle = Title.c_str();
 	Dialog.lpstrFile = Path;
 	Dialog.nMaxFile = static_cast<DWORD>(std::size(Path));
-	Dialog.lpstrFilter = IsChinese() ? L"地图和模组数据\0*.json;*.txt;*.map;*.mod\0所有文件\0*.*\0\0"
-									 : L"Onslaught data\0*.json;*.txt;*.map;*.mod\0All files\0*.*\0\0";
+	// Each filter consists of a localized label and a fixed, NUL-separated file pattern.
+	constexpr wchar_t DataPattern[] = L"\0*.json;*.txt;*.map;*.mod";
+	constexpr wchar_t AllPattern[] = L"\0*.*";
+	std::wstring Filter(winrt::to_hstring(Localize("UI.MapAndModData")).c_str());
+	Filter.append(DataPattern, std::size(DataPattern));
+	Filter.append(winrt::to_hstring(Localize("UI.AllFiles")).c_str());
+	Filter.append(AllPattern, std::size(AllPattern));
+	Dialog.lpstrFilter = Filter.c_str();
 	Dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_DONTADDTORECENT;
 
 	if (!GetOpenFileNameW(&Dialog))
@@ -766,7 +775,7 @@ void Stage::Import(bool IsMod)
 
 	if (!File || Length <= 0 || Length > (IsMod ? 524288 : 131072))
 	{
-		Notice(IsMod ? "Select a mod JSON up to 512 KiB." : "Select a map JSON up to 128 KiB.");
+		Notice(IsMod ? "Editor.ModFileLimit" : "Editor.MapFileLimit");
 		return;
 	}
 
@@ -775,7 +784,7 @@ void Stage::Import(bool IsMod)
 
 	if (!File.read(Data.data(), Length))
 	{
-		Notice("Cannot read this file.");
+		Notice("Editor.CannotReadThisFile");
 		return;
 	}
 
@@ -785,7 +794,7 @@ void Stage::Import(bool IsMod)
 
 		if (!ModLibrary::Import(Data, Values) || Values.empty())
 		{
-			Notice("Invalid mod. Previous settings kept.");
+			Notice("Editor.InvalidModPreviousSettingsKept");
 			return;
 		}
 
@@ -793,7 +802,7 @@ void Stage::Import(bool IsMod)
 
 		if (!User.AddMod(Name, Values))
 		{
-			Notice("Use a unique mod filename up to 256 UTF-8 bytes.");
+			Notice("Editor.FilenameLimit");
 			return;
 		}
 
@@ -804,7 +813,7 @@ void Stage::Import(bool IsMod)
 		ScanFields();
 		Prefs.ModActive = true;
 		Save();
-		Notice("Local mod loaded. Applies to new games.");
+		Notice("Editor.ModLoaded");
 	}
 	else
 	{
@@ -812,14 +821,14 @@ void Stage::Import(bool IsMod)
 
 		if (!MapEditor::Import(Data, Map) || !User.SaveMap(Map, false))
 		{
-			Notice("Invalid map or duplicate name. Check your JSON.");
+			Notice("Editor.InvalidMap");
 			return;
 		}
 
 		Save();
 		Change(Page::Workshop);
 		Index = static_cast<int>((User.GetMaps().size() - 1) / 12);
-		Notice("Map added to your library.");
+		Notice("Editor.MapAddedToYourLibrary");
 	}
 }
 
@@ -836,13 +845,13 @@ void Stage::LoadProgress()
 
 	if (Number)
 	{
-		Notice("Unreadable save preserved. Using a recovery file.");
+		Notice("Editor.Recovery");
 	}
 }
 
 void Stage::Notice(const std::string& Message)
 {
-	Toast = SaveFailed ? "Could not write local progress. Check the save folder." : Message;
+	Toast = SaveFailed ? "Editor.SaveFailed" : Message;
 	ToastUntil = Elapsed + 2.8;
 }
 

@@ -1,3 +1,4 @@
+#include "TestSuites.h"
 #include "Combat.h"
 #include "Random.h"
 #include "Session.h"
@@ -132,7 +133,7 @@ static void Rocket()
 	}
 }
 
-int main()
+int TestSuites::RunRandom()
 {
 	try
 	{

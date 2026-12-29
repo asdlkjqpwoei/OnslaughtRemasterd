@@ -1,6 +1,8 @@
 #include "Session.h"
 
 #include "Combat.h"
+#include "Catalog.h"
+#include "Settings.h"
 #include "FrameClock.h"
 
 #include <algorithm>
@@ -108,6 +110,11 @@ static bool OnRoad(Vec Point, const Level& Map)
 	return false;
 }
 
+double Session::DisplayAngle(const Tower& Gun) const
+{
+	return IsFiringFrame(Gun) ? Gun.FireAngle : Combat::FacingAt(Gun, DisplayTime());
+}
+
 Vec Session::DisplayPosition(const Enemy& Unit) const
 {
 	const double T = Paused || Result != Outcome::Playing || Unit.SpawnTime >= State.Time ? 1.0 : Clock.Fraction();
@@ -142,6 +149,23 @@ double Session::GetWaveLeft() const
 	return FinishedSending ? 0.0 : std::max(0.0, std::ceil(Remaining * 10 - 1e-8) / 10);
 }
 
+bool Session::IsFiringFrame(const Tower& Gun) const
+{
+	// Multiple simulation events can run before the next present, including a new scan after firing.
+	return Gun.FireTime > FrameStart && DisplayTime() - Gun.FireTime < Settings::Get().MuzzleDuration;
+}
+
+bool Session::SetCash(int Value)
+{
+	if (Result != Outcome::Playing || Value < 0)
+	{
+		return false;
+	}
+
+	State.Cash = Value;
+	return true;
+}
+
 void Session::Pause(bool Value)
 {
 	Paused = Result == Outcome::Playing && Value;
@@ -149,7 +173,7 @@ void Session::Pause(bool Value)
 
 void Session::SetWaves(double Interval, bool Follow)
 {
-	Rules.WaveInterval = std::isfinite(Interval) ? std::max(1.0 / 60, Interval) : 20.0;
+	Rules.WaveInterval = std::isfinite(Interval) ? std::max(1.0 / 60, Interval) : Settings::WaveInterval();
 	Rules.Follow = Follow;
 }
 
@@ -160,9 +184,9 @@ bool Session::ShowTutorial(int Page)
 		return false;
 	}
 
-	if (Page == 14 && !BonusGiven && Result == Outcome::Playing)
+	if (Tutorial()[Page].CashGrant > 0 && !BonusGiven && Result == Outcome::Playing)
 	{
-		State.Cash = 14500;
+		State.Cash = Tutorial()[Page].CashGrant;
 		BonusGiven = true;
 	}
 
@@ -212,6 +236,7 @@ bool Session::Start(const Level& Map, const SessionRules& Options)
 	NewWorld.Mods = Options.Mods;
 	State = std::move(NewWorld);
 	Clock = {};
+	FrameStart = 0;
 	Rules = Options;
 	Rules.Rank = IsTutorial || IsSandbox ? Difficulty::Easy : Rank;
 
@@ -230,7 +255,7 @@ bool Session::Start(const Level& Map, const SessionRules& Options)
 
 	if (IsTutorial)
 	{
-		Rules.Goal.WaveGoal = 50;
+		Rules.Goal.WaveGoal = Settings::Get().TutorialWaves;
 		Progress.ChallengeOpen = true;
 	}
 
@@ -245,6 +270,7 @@ void Session::Step(double Delta)
 		return;
 	}
 
+	FrameStart = State.Time;
 	Clock.Accumulate(Delta);
 
 	while (CanAct() && Clock.BeginStep())
@@ -294,14 +320,18 @@ bool Session::CanBuild(int Type, Vec Position) const
 
 	const int Price = Combat::Price(State, Type);
 	const int Limit = Rules.Goal.TowerLimit;
-	return Price >= 0 && Price <= State.Cash && (!Limit || static_cast<int>(State.Towers.size()) < Limit) &&
-		IsClear(Position, -1);
+	return CanSpend(Price) && (!Limit || static_cast<int>(State.Towers.size()) < Limit) && IsClear(Position, -1);
 }
 
 bool Session::CanMove(int TowerId, Vec Position) const
 {
 	const Tower* Gun = FindTower(TowerId);
-	return CanAct() && State.Cash >= 500 && Gun && Gun->Enabled && IsClear(Position, TowerId);
+	return CanAct() && CanSpend(Settings::Get().MoveCost) && Gun && Gun->Enabled && IsClear(Position, TowerId);
+}
+
+bool Session::CanSpend(int Cost) const
+{
+	return Cost >= 0 && Cost <= State.Cash && State.Spent <= std::numeric_limits<int>::max() - Cost;
 }
 
 const Tower* Session::FindTower(int TowerId) const
@@ -327,8 +357,8 @@ bool Session::Move(int TowerId, Vec Position)
 	Moves.push_back({TowerId, Position, State.Time});
 	Gun->Enabled = false;
 	Gun->TargetId = -1;
-	State.Cash -= 500;
-	State.Spent += 500;
+	State.Cash -= Settings::Get().MoveCost;
+	State.Spent += Settings::Get().MoveCost;
 	Combat::Refresh(State);
 
 	return true;
@@ -343,7 +373,7 @@ bool Session::Sell(int TowerId)
 		return false;
 	}
 
-	const int Refund = static_cast<int>((static_cast<std::int64_t>(It->Paid) * 7 + 9) / 10);
+	const int Refund = Settings::Refund(It->Paid);
 	const int Received = std::min(Refund, std::numeric_limits<int>::max() - State.Cash);
 	State.Cash += Received;
 
@@ -373,10 +403,9 @@ bool Session::Sell(int TowerId)
 
 int Session::UnlockKills(int Type) const
 {
-	static constexpr std::array<int, 16> Unlocks{
-		0, 0, 0, 0, 300, 450, 550, 700, 850, 1000, 1100, 1200, 1300, 1400, 1500, 1600};
+	const std::array<TurretPlan, 16>& Plans = Catalog::Get().Towers;
 
-	if (Type < 0 || Type >= static_cast<int>(Unlocks.size()))
+	if (Type < 0 || Type >= static_cast<int>(Plans.size()))
 	{
 		return -1;
 	}
@@ -386,26 +415,9 @@ int Session::UnlockKills(int Type) const
 		return 0;
 	}
 
-	if (State.Mods.empty())
-	{
-		return Unlocks[Type];
-	}
-
-	static constexpr const char* Names[] = {"RangeUp",
-		"DamageUp",
-		"RateUpExchange",
-		"RangeUpExchange",
-		"RateUp",
-		"DamageUpBig",
-		"DamageUpBigExchange",
-		"Targeter",
-		"Sniper",
-		"Fusion",
-		"Railgun",
-		"Combonly"};
-	const std::string Key = std::string("Turret") + Names[Type - 4];
-	const double Needed = Mod(Key + ".turret_unlock", Unlocks[Type]);
-	return Mod(Key + ".turret_available", 0) != 0
+	const std::string& Prefix = Plans[Type].Prefix;
+	const double Needed = Mod(Prefix + "turret_unlock", 0);
+	return Mod(Prefix + "turret_available", 0) != 0
 		? 0
 		: static_cast<int>(std::clamp(std::ceil(Needed), 0.0, static_cast<double>(std::numeric_limits<int>::max())));
 }
@@ -425,7 +437,7 @@ bool Session::Upgrade(int TowerId, int Axis, bool Maximum)
 	{
 		const int Cost = Combat::UpgradeCost(State, *Gun, Axis);
 
-		if (Cost < 0 || State.Cash < Cost)
+		if (!CanSpend(Cost) || Gun->Paid > std::numeric_limits<int>::max() - Cost)
 		{
 			break;
 		}
@@ -535,7 +547,7 @@ void Session::AdvanceMoves()
 			continue;
 		}
 
-		constexpr double Fade = 0.130;
+		const double Fade = Settings::Get().MoveFade;
 		const double Age = State.Time - Move.Start;
 
 		if (!Move.Arrived && Age + 1e-8 >= Fade)
@@ -624,7 +636,7 @@ void Session::Dispatch(FrameClock::Stamp Start, FrameClock::Stamp End)
 
 		for (const Relocation& Move : Moves)
 		{
-			Events.Consider(Move.Start + (Move.Arrived ? 0.260 : 0.130));
+			Events.Consider(Move.Start + Settings::Get().MoveFade * (Move.Arrived ? 2 : 1));
 		}
 
 		for (const Wave& Group : Waves)
@@ -709,7 +721,15 @@ bool Session::IsClear(Vec Position, int IgnoreId) const
 double Session::Mod(const std::string& Key, double Fallback) const
 {
 	const ModValues::const_iterator It = State.Mods.find(Key);
-	return It != State.Mods.end() && std::isfinite(It->second) ? It->second : Fallback;
+
+	if (It != State.Mods.end() && std::isfinite(It->second))
+	{
+		return It->second;
+	}
+
+	const ModValues& Defaults = Catalog::Get().Defaults;
+	const ModValues::const_iterator Entry = Defaults.find(Key);
+	return Entry == Defaults.end() ? Fallback : Entry->second;
 }
 
 void Session::UpdateProgress()
@@ -719,12 +739,12 @@ void Session::UpdateProgress()
 		return;
 	}
 
-	if (State.Kills == 2000)
+	if (State.Kills == Settings::Get().ExtremeKills)
 	{
 		Progress.ExtremeOpen = true;
 	}
 
-	if (State.Kills == 4000)
+	if (State.Kills == Settings::Get().CompletionKills)
 	{
 		Progress.Completed[static_cast<int>(Rules.Rank)] = true;
 		Progress.SandboxOpen = Progress.SandboxOpen || Rules.Rank == Difficulty::Medium;

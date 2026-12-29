@@ -30,6 +30,12 @@ Package: CPackZip
 CheckSourceArchive: true
 RequiredFiles:
 - Onslaught2.exe
+- Data/Battle.yaml
+- Data/Catalog.yaml
+- Data/Fields.yaml
+- Data/Levels.yaml
+- Data/Strings.csv
+- Licenses/yaml-cpp/LICENSE
 - Microsoft.ui.xaml.dll
 - Microsoft.WindowsAppRuntime.dll
 - resources.pri

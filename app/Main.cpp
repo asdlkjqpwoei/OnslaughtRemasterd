@@ -149,9 +149,9 @@ class DesktopApp : public Xaml::ApplicationT<DesktopApp, Xaml::Markup::IXamlMeta
 		void UpdateLabels()
 		{
 			UseChinese = Client.IsChinese();
-			NameBox.Header(winrt::box_value(winrt::to_hstring(Client.Localize("Map name"))));
-			Accept.Content(winrt::box_value(winrt::to_hstring(Client.Localize("Apply"))));
-			Cancel.Content(winrt::box_value(winrt::to_hstring(Client.Localize("Cancel"))));
+			NameBox.Header(winrt::box_value(winrt::to_hstring(Client.Localize("Notice.MapName"))));
+			Accept.Content(winrt::box_value(winrt::to_hstring(Client.Localize("Notice.Apply"))));
+			Cancel.Content(winrt::box_value(winrt::to_hstring(Client.Localize("Notice.Cancel"))));
 		}
 
 		void ConnectEvents()

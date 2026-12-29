@@ -1,3 +1,4 @@
+#include "TestSuites.h"
 #include "Session.h"
 
 #include <algorithm>
@@ -6,6 +7,7 @@
 #include <cstdlib>
 #include <limits>
 #include <source_location>
+#include <string>
 
 static void Require(bool Condition, std::source_location Location = std::source_location::current())
 {
@@ -20,6 +22,36 @@ static void Require(bool Condition, std::source_location Location = std::source_
 static Level Straight()
 {
 	return {"Test", {{0, 100}, {300, 100}, {600, 100}}, {600, 60}};
+}
+
+static void TestCash()
+{
+	constexpr int Limit = std::numeric_limits<int>::max();
+	Session Game;
+	const World& State = Game.GetWorld();
+	Require(!Game.SetCash(100) && State.Cash == 0);
+	SessionRules Rules;
+	Rules.Mods = {{"GameSettings.starting_cash_easy", 501}};
+	Require(Game.Start(Straight(), Rules) && State.Cash == 501);
+	Require(!Game.SetCash(-1) && State.Cash == 501);
+	Require(Game.SetCash(0) && State.Cash == 0 && !Game.CanBuild(1, {40, 155}));
+	Require(Game.SetCash(15));
+	const int Id = Game.Build(1, {40, 155});
+	Require(Id > 0 && State.Cash == 0 && State.Spent == 15);
+
+	Game.Pause(true);
+	Require(Game.SetCash(Limit) && State.Cash == Limit && Game.IsPaused());
+	Require(State.Spent == 15 && Game.FindTower(Id)->Paid == 15 && !Game.Sell(Id));
+	Game.Pause(false);
+	Require(Game.SendWave());
+	Game.Step(2);
+	Require(State.Kills > 0 && State.Cash == Limit && State.Rewards.empty());
+	const std::int64_t Score = Game.GetScore();
+	Require(Game.SetCash(20) && State.Cash == 20 && Game.GetScore() == Score);
+	Require(Game.Upgrade(Id, 0) && State.Cash == 0 && State.Spent == 35 && Game.FindTower(Id)->Paid == 35);
+
+	Require(Game.SetCash(Limit) && Game.Start(State.Map, Game.GetRules()));
+	Require(State.Cash == 501 && State.Spent == 0 && State.Towers.empty());
 }
 
 static void TestCatalog()
@@ -117,6 +149,7 @@ static void TestChallenge()
 	Require(Game.Start(Straight(), Rules));
 	Game.Step(1);
 	Require(Game.GetOutcome() == Outcome::Lost && !Game.SendWave());
+	Require(!Game.SetCash(0) && State.Cash == 30);
 	Rules.Goal.Sizes.clear();
 	Require(!Game.Start(Straight(), Rules));
 
@@ -134,6 +167,7 @@ static void TestChallenge()
 	Require(!State.Rewards.empty() && State.Rewards.back().Amount == 1);
 	Game.Step(22);
 	Require(Game.GetOutcome() == Outcome::Won);
+	Require(!Game.SetCash(0));
 	Require(State.Cash == 15 + State.Kills && Game.GetScore() == 15 * State.Kills);
 }
 
@@ -219,9 +253,51 @@ static void TestEnemyMotion()
 	Require(Slowed.Slow < 1 && Slowed.LegSlow == Slowed.Slow && Slowed.LegStart > Slowed.SpawnTime);
 	const double Slower = Slowed.Slow;
 	const double Restarted = Slowed.LegStart;
+	const std::uint32_t Redirects = Slowed.Redirects;
+	Game.Step(0.5);
+	Require(State.Shots == 2 && Slowed.Slow == Slower && Slowed.LegStart == Restarted && Slowed.Redirects == Redirects);
 	Require(Game.Sell(Id));
-	Game.Step(1.05);
-	Require(Slowed.LegSlow > Slower && Slowed.LegStart > Restarted);
+	Game.Step(1);
+	Require(Slowed.Slow == 1 && Slowed.LegSlow == 1 && Slowed.LegStart > Restarted);
+}
+
+static void TestLaserCadence()
+{
+	Session Game;
+	SessionRules Rules;
+	Rules.Mode = GameMode::SuperSandbox;
+	Rules.Mods = {{"GameSettings.wave_size", 1},
+		{"GameSettings.attacker_energy", 1000000},
+		{"TurretGreen.weapon_rate", 190},
+		{"TurretGreen.weapon_must_face", 0}};
+	Require(Game.Start(Straight(), Rules));
+	Require(Game.Build(1, {60, 150}) > 0);
+	Require(Game.Build(1, {60, 230}) > 0);
+	Require(Game.Build(1, {60, 310}) > 0);
+	Require(Game.SendWave());
+	Game.Step(2.25);
+	const World& State = Game.GetWorld();
+	Require(State.Shots == 21 && State.Towers[0].Assists == 0);
+
+	for (const Tower& Gun : State.Towers)
+	{
+		Require(Gun.Shots == 7 && std::abs(Gun.LastShot - 7 * 60.0 / 190) < 7 * FrameClock::Precision());
+	}
+
+	Require(State.Towers[1].Assists == 7 && State.Towers[2].Assists == 7);
+
+	// Both towers can reach the same moving enemy. Each should spend every cooldown on a direct shot.
+	Require(Game.Start(Straight(), Rules));
+	Require(Game.Build(1, {60, 145}) > 0);
+	Require(Game.Build(1, {60, 55}) > 0);
+	Require(Game.SendWave());
+	Game.Step(2.25);
+	Require(State.Shots == 14 && State.Enemies.size() == 1);
+
+	for (const Tower& Gun : State.Towers)
+	{
+		Require(Gun.Shots == 7 && Gun.Assists == 0 && Gun.TargetId == State.Enemies.front().Id);
+	}
 }
 
 static void TestMove()
@@ -448,6 +524,84 @@ static void TestModifiers()
 	Require(Units.size() == 2 && Units.front().Progress > 0);
 }
 
+static void TestSpendingLimit()
+{
+	// Reach the accounting limit with two towers and costs supported by the mod editor.
+	constexpr int Limit = std::numeric_limits<int>::max();
+	constexpr int Price = 10000000;
+	constexpr int Levels = Limit / Price / 2 - 1;
+	SessionRules Rules;
+	Rules.Mods = {{"TurretBlue.turret_cost", Price},
+		{"TurretBlue.freak_available", 1},
+		{"TurretBlue.upgrade_damage.count", Levels},
+		{"TurretBlue.upgrade_range.cost.0", Limit % Price}};
+
+	for (int Index = 0; Index < Levels; ++Index)
+	{
+		Rules.Mods["TurretBlue.upgrade_damage.cost." + std::to_string(Index)] = Price;
+	}
+
+	Session Game;
+	Require(Game.Start(Straight(), Rules) && Game.SetCash(Limit));
+	const World& State = Game.GetWorld();
+	const int First = Game.Build(0, {100, 200});
+	const int Second = Game.Build(0, {200, 200});
+	Require(First > 0 && Second > 0 && Game.Upgrade(First, 0, true) && Game.Upgrade(Second, 0, true));
+	Require(Game.Upgrade(First, 1) && State.Cash == 0 && State.Spent == Limit);
+
+	Require(Game.SetCash(Limit));
+	Require(!Game.CanSpend(1) && Game.CanSpend(0) && !Game.CanSpend(-1));
+	const int Paid = Game.FindTower(First)->Paid;
+	Require(!Game.CanBuild(0, {300, 200}) && Game.Build(0, {300, 200}) == -1);
+	Require(!Game.CanMove(First, {300, 200}) && !Game.Move(First, {300, 200}));
+	Require(!Game.Upgrade(First, 1, true) && !Game.Freak(First));
+	Require(State.Cash == Limit && State.Spent == Limit && Game.FindTower(First)->Paid == Paid);
+
+	Require(Game.Sell(Second) && State.Cash == Limit && State.Rewards.empty());
+	Require(Game.CanSpend(500) && Game.Freak(First) && Game.Move(First, {300, 200}));
+}
+
+static void TestTazerMotion()
+{
+	for (const int Speed : {60, 80})
+	{
+		Session Game;
+		Session Control;
+		SessionRules Rules;
+		Rules.Mode = GameMode::Challenge;
+		Rules.Goal.Cash = 50;
+		Rules.Goal.Sizes = {1};
+		Rules.Goal.Speeds = {Speed};
+		Require(Game.Start(Straight(), Rules) && Control.Start(Straight(), Rules));
+		const int Id = Game.Build(3, {60, 145});
+		Require(Id > 0 && Game.SendWave() && Control.SendWave());
+		Game.Step(1);
+		Control.Step(1);
+		const World& State = Game.GetWorld();
+		const World& Baseline = Control.GetWorld();
+		Require(State.Shots == 1 && State.Enemies.size() == 1 && Baseline.Enemies.size() == 1);
+		const double Start = State.Enemies.front().Progress;
+		const double Initial = State.Enemies.front().Slow;
+		Require(std::abs(Start - Baseline.Enemies.front().Progress) < 1e-8);
+
+		// Remove the tower so the second shot cannot mask recovery at exactly one second.
+		Require(Game.Sell(Id));
+		Game.Step(1);
+		Control.Step(1);
+		Require(State.Shots == 1 && State.Enemies.size() == 1 && Baseline.Enemies.size() == 1);
+		const Enemy& Slowed = State.Enemies.front();
+		Require(Slowed.Speed == Speed && Initial <= 0.9 && Slowed.Slow == 1 && Slowed.LegSlow == 1);
+		const double Distance = Slowed.Progress - Start;
+		const double Normal = Baseline.Enemies.front().Progress - Start;
+		Require(Distance > 0 && Distance <= 0.9 * Normal);
+		std::printf("Tazer at %d px/s, first second %.3f vs %.3f px (%.2f%% less)\n",
+			Speed,
+			Distance,
+			Normal,
+			100 * (1 - Distance / Normal));
+	}
+}
+
 static void TestWaveClock()
 {
 	Session Game;
@@ -507,20 +661,24 @@ static void TestWaves()
 	Require(State.Wave == 1);
 }
 
-int main()
+int TestSuites::RunSession()
 {
+	TestCash();
 	TestCatalog();
 	TestChallenge();
 	TestCollisions();
 	TestDeadlines();
 	TestEconomy();
 	TestEnemyMotion();
+	TestLaserCadence();
 	TestMove();
 	TestPrices();
 	TestGrowth();
 	TestMilestones();
 	TestModes();
 	TestModifiers();
+	TestSpendingLimit();
+	TestTazerMotion();
 	TestWaveClock();
 	TestWaves();
 	return EXIT_SUCCESS;

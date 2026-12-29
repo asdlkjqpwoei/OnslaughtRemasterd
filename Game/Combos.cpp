@@ -1,45 +1,14 @@
 #include "Combat.h"
+#include "Catalog.h"
+#include "Settings.h"
 #include "Random.h"
 #include "FrameClock.h"
 #include <algorithm>
 #include <cmath>
 
-struct Payload
-{
-	double Damage;
-	double Blast;
-	double Radius;
-	int Count = 0;
-	double Cluster = 0;
-	double ClusterLaser = 0;
-	double Laser = 0;
-};
-
-// Keep the firing priority from each color's comboFire. Counts include the firing turret.
 const std::array<Recipe, 20>& Combat::Recipes()
 {
-	static const std::array<Recipe, 20> List{
-		{{"Big Laser Cluster Landmine", 0, {2, 1, 2, 0}, 10.8, "big_laser_cluster_landmine"},
-			{"Big Cluster Landmine", 0, {2, 0, 2, 0}, 8, "big_cluster_landmine"},
-			{"Big Laser Cluster Bomb", 0, {1, 1, 2, 0}, 11.4, "big_laser_clusterbomb"},
-			{"Big Cluster Bomb", 0, {1, 0, 2, 0}, 6.2, "big_clusterbomb"},
-			{"Sparky Landmine", 0, {2, 0, 0, 1}, 7, "sparky_landmine"},
-			{"Sparky Cluster Bomb", 0, {1, 0, 1, 1}, 5, "sparky_clusterbomb"},
-			{"Laser Cluster Bomb", 0, {1, 1, 1, 0}, 10, "laser_clusterbomb"},
-			{"Big Landmine", 0, {2, 0, 1, 0}, 7, "big_landmine"},
-			{"Cluster Bomb", 0, {1, 0, 1, 0}, 5, "clusterbomb"},
-			{"Landmine", 0, {2, 0, 0, 0}, 7, "landmine"},
-			{"Rocket BFG", 1, {1, 1, 2, 0}, 9, "rocket_bfg"},
-			{"BFG", 1, {1, 1, 1, 0}, 9, "bfg"},
-			{"Nuke", 2, {2, 0, 1, 0}, 7.4, "nuke"},
-			{"Napalm", 2, {1, 0, 2, 1}, 6.5, "napalm"},
-			{"Poison Gas", 2, {1, 1, 1, 0}, 5, "poison_rocket"},
-			{"Tazer Rocket", 2, {0, 0, 1, 1}, 3, "tazer_rocket"},
-			{"Laser Rocket", 2, {0, 1, 1, 0}, 3, "laser_rocket"},
-			{"Black Hole", 3, {0, 1, 0, 3}, 20, "blackhole"},
-			{"Shockwave", 3, {1, 1, 0, 2}, 9, "shockwave"},
-			{"Tazer BFG", 3, {1, 0, 1, 1}, 9, "tazer_bfg"}}};
-	return List;
+	return Catalog::Get().Recipes;
 }
 
 bool Combat::Fuse(World& State, int TowerId, int Color)
@@ -60,7 +29,7 @@ bool Combat::Fuse(World& State, int TowerId, int Color)
 	}
 
 	Gun->ComboId = Id;
-	Gun->NextCombo = State.Time + 1.5;
+	Gun->NextCombo = State.Time + Settings::Get().MergeDelay;
 	std::vector<int> Spent;
 
 	for (Tower* Part : Parts)
@@ -112,7 +81,12 @@ bool Combat::Combo(World& State, Tower& Gun, Enemy& Target)
 	{
 		Part->NextCombo = Gun.NextCombo;
 		++Part->Assists;
-		Part->Angle = Bearing(Part->Pos, Gun.Pos);
+
+		if (Part->Type != 3)
+		{
+			SetFacing(*Part, Bearing(Part->Pos, Gun.Pos), State.Time);
+		}
+
 		State.Effects.push_back({Part->Pos, Gun.Pos, 19, State.Time, State.Time + 0.32});
 
 		if (Part->Type == 1 && (Id == BigLaserBomb || Id == LaserBomb || Id == LaserRocket || Id == Shockwave))
@@ -159,33 +133,13 @@ int Combat::Gather(World& State, Tower& Gun, int Color, Group& Partners)
 			continue;
 		}
 
-		if (Distance(Gun.Pos, Other.Pos) <= 70)
+		if (Distance(Gun.Pos, Other.Pos) <= Settings::Get().ComboRange)
 		{
 			Available[Other.Type].push_back(&Other);
 		}
 	}
 
-	// The standalone combiner scans in reverse assignment order, unlike ordinary turrets.
-	static constexpr int MergeOrder[] = {LaserMine,
-		ClusterMine,
-		Napalm,
-		RocketBfg,
-		BigLaserBomb,
-		Shockwave,
-		SparkBomb,
-		PoisonRocket,
-		Bfg,
-		TazerBfg,
-		LaserBomb,
-		BlackHole,
-		Nuke,
-		BigBomb,
-		SparkMine,
-		BigMine,
-		TazerRocket,
-		LaserRocket,
-		Bomb,
-		Mine};
+	const std::array<int, 20>& MergeOrder = Catalog::Get().MergeOrder;
 
 	for (int Index = 0; Index < static_cast<int>(Recipes().size()); ++Index)
 	{
@@ -227,7 +181,7 @@ int Combat::Gather(World& State, Tower& Gun, int Color, Group& Partners)
 		}
 
 		// The regular Rocket BFG requires two red turrets, but only one goes on combo cooldown.
-		if (!Merge && Id == RocketBfg)
+		if (!Merge && Id == RocketBfg && Required[2] > 1)
 		{
 			Required[2] = 1;
 		}
@@ -262,32 +216,12 @@ int Combat::Gather(World& State, Tower& Gun, int Color, Group& Partners)
 
 void Combat::Launch(World& State, Tower& Gun, Enemy& Target, int Id, double Bonus)
 {
-	static constexpr Payload Payloads[] = {{7000000, 9000000, 95, 10, 2000000, 1000000},
-		{9000000, 15000000, 95, 10, 4500000},
-		{4000000, 6000000, 95, 5, 2000000, 900000},
-		{8000000, 8000000, 95, 10, 4500000},
-		{9000000, 15000000, 50, 8, 1000000},
-		{5500000, 4700000, 50, 8, 800000},
-		{2000000, 4000000, 80, 5, 2000000, 700000},
-		{9000000, 15000000, 95},
-		{5000000, 7000000, 50, 6, 3300000},
-		{10000000, 9000000, 50},
-		{6500000, 7500000, 95, 0, 0, 0, 4500000},
-		{5800000, 7500000, 95, 0, 0, 0, 4200000},
-		{9000000, 60000000, 125},
-		{2000000, 2500000, 35},
-		{1000, 100, 95},
-		{2000000, 0, 0, 0, 0, 0, 2000000},
-		{2000000, 0, 0, 0, 0, 0, 2000000},
-		{0, 0, 120},
-		{1000000, 1000000, 100},
-		{5800000, 7500000, 95, 0, 0, 0, 4200000}};
-	const Payload& Values = Payloads[Id];
+	const ModValues& Defaults = Catalog::Get().Defaults;
 	const std::string Prefix = "Combo_" + Recipes()[Id].Key + ".";
 	const double LinkPower = Id == TazerRocket || Id == BigLaserBomb || Id == LaserBomb ? 0 : Bonus;
 	double Added = 0;
 
-	if (!State.Mods.empty() && Stat(State, Gun.Type, "modify_possible", 1) != 0)
+	if (Stat(State, Gun.Type, "modify_possible") != 0)
 	{
 		for (const Tower& Aura : State.Towers)
 		{
@@ -305,11 +239,10 @@ void Combat::Launch(World& State, Tower& Gun, Enemy& Target, int Id, double Bonu
 	Shot.Owner = Gun.Id;
 	Shot.Target = Target.Id;
 	Shot.Birth = State.Time;
-	Shot.Angle = Gun.Angle;
+	Shot.Angle = Gun.Type == 3 ? Bearing(Gun.Pos, Target.Pos) : Gun.Angle;
 	Shot.Pos = FirePoint(Gun);
 	Shot.Goal = Target.Pos;
-	Shot.Damage =
-		std::max(0.0, Mod(State, Prefix + "bullet_damage", Values.Damage) + LinkPower + Added) * Gun.Multiplier;
+	Shot.Damage = std::max(0.0, Mod(State, Prefix + "bullet_damage") + LinkPower + Added) * Gun.Multiplier;
 
 	// Napalm assigns weapon_damage but leaves comboFireBullet's bullet_damage unchanged.
 	if (Id == Napalm)
@@ -317,23 +250,21 @@ void Combat::Launch(World& State, Tower& Gun, Enemy& Target, int Id, double Bonu
 		Shot.Damage = Gun.Damage;
 	}
 
-	const double BlastBase = Mod(State, Prefix + "blast_damage", Values.Blast);
+	const double BlastBase = Mod(State, Prefix + "blast_damage");
 	Shot.Blast = Id == PoisonRocket ? BlastBase : std::max(0.0, BlastBase + LinkPower + Added) * Gun.Multiplier;
-	Shot.Radius = Values.Radius;
+	Shot.Radius = Mod(State, Prefix + "radius");
 
-	if (Values.Count > 0)
+	if (Defaults.contains(Prefix + "cluster_qty"))
 	{
-		Shot.Quantity = static_cast<int>(std::clamp(Mod(State, Prefix + "cluster_qty", Values.Count), 0.0, 256.0));
-		Shot.Cluster = Id == SparkMine
-			? Values.Cluster
-			: std::max(0.0, Mod(State, Prefix + "cluster_damage", Values.Cluster) + Added) * Gun.Multiplier;
+		Shot.Quantity = static_cast<int>(std::clamp(Mod(State, Prefix + "cluster_qty"), 0.0, 256.0));
+		Shot.Cluster = Id == SparkMine ? Defaults.at(Prefix + "cluster_damage")
+									   : std::max(0.0, Mod(State, Prefix + "cluster_damage") + Added) * Gun.Multiplier;
 		Shot.Orbit = Mod(State, Prefix + "cluster_holding", 1) != 0;
 
-		if (Values.ClusterLaser > 0)
+		if (Defaults.contains(Prefix + "cluster_laser_damage"))
 		{
 			Shot.ClusterLaser =
-				std::max(0.0, Mod(State, Prefix + "cluster_laser_damage", Values.ClusterLaser) + Bonus + Added) *
-				Gun.Multiplier;
+				std::max(0.0, Mod(State, Prefix + "cluster_laser_damage") + Bonus + Added) * Gun.Multiplier;
 		}
 	}
 
@@ -341,9 +272,10 @@ void Combat::Launch(World& State, Tower& Gun, Enemy& Target, int Id, double Bonu
 	{
 		Shot.Type = Id == BlackHole ? Round::Kind::Hole : Round::Kind::Mine;
 		const int LastRange =
-			static_cast<int>(std::clamp(Mod(State, "TurretBlue.upgrade_range.count", 5), 1.0, 1000.0)) - 1;
-		const double Range =
-			Id == BlackHole ? 90 : Mod(State, "TurretBlue.upgrade_range.amount." + std::to_string(LastRange), 220);
+			static_cast<int>(std::clamp(Mod(State, "TurretBlue.upgrade_range.count"), 1.0, 1000.0)) - 1;
+		const double Range = Id == BlackHole
+			? Mod(State, Prefix + "placement_range")
+			: Mod(State, "TurretBlue.upgrade_range.amount." + std::to_string(LastRange));
 		int Candidates = 0;
 
 		for (std::size_t Index = 1; Index < State.Map.Path.size(); ++Index)
@@ -371,8 +303,8 @@ void Combat::Launch(World& State, Tower& Gun, Enemy& Target, int Id, double Bonu
 		{
 			Shot.Pos = Shot.Goal;
 			Shot.Next = State.Time + 0.2;
-			Shot.Radius = Mod(State, Prefix + "blackhole_radius", 120);
-			Shot.NextRocket = State.Time + Mod(State, Prefix + "blackhole_duration", 3000) * 0.001;
+			Shot.Radius = Mod(State, Prefix + "blackhole_radius");
+			Shot.NextRocket = State.Time + Mod(State, Prefix + "blackhole_duration") * 0.001;
 			State.Effects.push_back({Shot.Pos, Shot.Pos, 18, State.Time, Shot.NextRocket + 0.2, Shot.Radius});
 		}
 		else
@@ -387,9 +319,9 @@ void Combat::Launch(World& State, Tower& Gun, Enemy& Target, int Id, double Bonu
 	else if (Id == Shockwave)
 	{
 		Shot.Pos = Target.Pos;
-		Shot.Poison = Mod(State, Prefix + "blast_poison", 75);
+		Shot.Poison = Mod(State, Prefix + "blast_poison");
 		State.Effects.push_back({Gun.Pos, Target.Pos, 3, State.Time, State.Time + 0.4});
-		Hit(State, Gun.Id, Target, Shot.Damage, Mod(State, Prefix + "bullet_poison", 100));
+		Hit(State, Gun.Id, Target, Shot.Damage, Mod(State, Prefix + "bullet_poison"));
 		Blast(State, Shot, 0.105);
 		double SparkAt = State.Time;
 
@@ -418,27 +350,25 @@ void Combat::Launch(World& State, Tower& Gun, Enemy& Target, int Id, double Bonu
 	}
 	else
 	{
-		const bool Sphere = Id == RocketBfg || Id == Bfg || Id == TazerBfg;
 		Shot.Type = Round::Kind::Rocket;
 		RollRocket(State, Shot);
 		Shot.Orbit = Id != Napalm;
-		Shot.Speed = Mod(State, Prefix + "move_speed", Sphere ? 60 : Id == Napalm ? 250 : Values.Laser > 0 ? 100 : 150);
+		Shot.Speed = Mod(State, Prefix + "move_speed");
 		Shot.Poison = Id == TazerBfg ? (Gun.Poison >= 1 ? std::floor(Gun.Poison) : 20)
 			: Id == TazerRocket      ? (Bonus > 0 ? Bonus : 20)
 									 : 0;
 
-		if (Values.Laser > 0)
+		if (Defaults.contains(Prefix + "laser_damage"))
 		{
-			Shot.Laser =
-				std::max(0.0, Mod(State, Prefix + "laser_damage", Values.Laser) + LinkPower + Added) * Gun.Multiplier;
-			Shot.LaserRange = Mod(State, Prefix + "laser_range", Sphere ? 250 : 200);
-			Shot.LaserPeriod = 60 / std::max(1.0, Mod(State, Prefix + "laser_rate", Sphere ? 180 : 120));
+			Shot.Laser = std::max(0.0, Mod(State, Prefix + "laser_damage") + LinkPower + Added) * Gun.Multiplier;
+			Shot.LaserRange = Mod(State, Prefix + "laser_range");
+			Shot.LaserPeriod = 60 / std::max(1.0, Mod(State, Prefix + "laser_rate"));
 			Shot.Next = State.Time + Shot.LaserPeriod;
 		}
 
 		if (Id == RocketBfg)
 		{
-			Shot.Rocket = std::max(0.0, Mod(State, Prefix + "rocket_damage", 2000000) + Bonus + Added) * Gun.Multiplier;
+			Shot.Rocket = std::max(0.0, Mod(State, Prefix + "rocket_damage") + Bonus + Added) * Gun.Multiplier;
 			Shot.NextRocket = State.Time + 0.5;
 		}
 	}
