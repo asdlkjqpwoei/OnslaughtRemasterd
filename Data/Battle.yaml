@@ -38,6 +38,8 @@ LaserMultiplier: 1.25
 LaserDuration: 0.35
 ScanPeriod: 0.070
 FusionScanPeriod: 0.064
+# Fusion cannons cannot fire until the charge cycle finishes, even with rate bonuses.
+FusionChargeTime: 6
 FreakCostPerSecond: 250
 FreakWarmup: 3
 FreakFirstDelay: 60

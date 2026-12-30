@@ -471,7 +471,7 @@ Key,Source,English,Chinese
 "ModField.InitialPoison","Initial Poison","Initial Poison","初始毒性"
 "ModField.InitialPoisonOfTheTurretWhen","Initial poison of the turret when it is first built","Initial poison of the turret when it is first built","刚建成时攻击附带的毒性。"
 "ModField.WeaponRotation","Weapon Rotation","Weapon Rotation","转向速度"
-"ModField.SpeedThatTheTurretCanBear","Speed that the turret can bear round towards it's target","Speed that the turret can bear round towards it's target","炮塔转向目标的速度。"
+"ModField.SpeedThatTheTurretCanBear","Speed that the turret can bear round towards it's target","Base turning speed. The turret speeds up as needed to face the target by the end of the reload.","炮塔的基础转速。转向时间不足时会自动加速，在冷却结束前对准目标。"
 "ModField.FireWhenFacing","Fire when facing","Fire when facing","对准后开火"
 "ModField.IfTheWeaponHasToBe","If the weapon has to be facing the target straight on before it can fire","If the weapon has to be facing the target straight on before it can fire","开启后，必须正对目标才能开火。"
 "ModField.CanBeModified","Can Be Modified","Can Be Modified","可受辅助塔影响"

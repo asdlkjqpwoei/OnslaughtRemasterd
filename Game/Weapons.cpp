@@ -222,42 +222,39 @@ static bool CanHoldRockets(const Tower& Gun)
 	return Gun.Upgrades[1] >= Options.RocketRangeLevel && Gun.Upgrades[2] >= Options.RocketRateLevel;
 }
 
-bool Combat::Aim(Tower& Gun, const Enemy& Target, double Delta, double Time, bool Acquired)
+bool Combat::Aim(Tower& Gun, const Enemy& Target, double Time)
 {
 	if (Gun.Type == 3)
 	{
 		return true;
 	}
 
-	const double Destination = Bearing(Gun.Pos, Target.Pos);
-	double Angle = Gun.Angle;
-	const bool Aligned = Turn(Angle, Destination, Gun.TurnSpeed * Delta);
-	const double Reload = std::max(0.0, Gun.NextShot - Time);
-	const double Period = ScanPeriod(Gun);
-	const double Remaining = std::abs(std::remainder(Destination - Angle, 360.0));
-	const double Slew = Gun.TurnSpeed > 0 ? Remaining / Gun.TurnSpeed : 0;
+	const double Deadline = Gun.Type == 15 ? std::max(Gun.NextShot, Gun.NextCombo) : Gun.NextShot;
 
-	// Aim ahead to the actual bearing. Cover a larger arc faster if the next shot is due sooner.
-	double Duration = std::max(Period, Slew);
-
-	if (!Gun.MustFace || Slew <= Reload + FrameClock::Precision())
+	// A target can change on the firing event itself. Never defer a ready shot to another scan.
+	if (Time + FrameClock::Precision() >= Deadline)
 	{
-		Duration = std::min(Duration, Reload);
+		Gun.TurnStart = -1;
+		Gun.Angle = Bearing(Gun.Pos, Target.Pos);
+		return true;
 	}
 
-	// A loaded launcher acquiring an unexpected target gets one scan to make a large turn.
-	const bool Ready = Reload <= FrameClock::Precision();
-	const double Arc = std::abs(std::remainder(Destination - FacingAt(Gun, Time), 360.0));
-	const bool CatchUp = Acquired && Ready && !Aligned && !Gun.MustFace && Arc > Gun.TurnSpeed * Period;
-	PlanTurn(Gun, Destination, Time, CatchUp ? Period : Duration);
-	Gun.Angle = !Gun.MustFace && Ready && !CatchUp ? Destination : Angle;
-	return Aligned || (!Gun.MustFace && !CatchUp);
+	// Start at the displayed pose, even when retargeting partway through a turn.
+	const double Period = ScanPeriod(Gun);
+	const double Reload = Deadline - Time;
+	const double BearingAtEnd = Bearing(Gun.Pos, Project(Target, Time, std::min(Period, Reload)));
+	Gun.Angle = FacingAt(Gun, Time);
+	const double Arc = std::abs(std::remainder(BearingAtEnd - Gun.Angle, 360.0));
+	const double Slew = Gun.TurnSpeed > 0 ? Arc / Gun.TurnSpeed : Reload;
+	PlanTurn(Gun, BearingAtEnd, Time, std::min(Reload, std::max(Period, Slew)));
+
+	// A targeter may show its tracking beam between shots once it can follow the target.
+	return !Gun.MustFace || Slew <= Period;
 }
 
 void Combat::Attack(World& State, Tower& Gun, Enemy& Target)
 {
-	if (State.Time + FrameClock::Precision() < Gun.NextShot || Target.Hp <= 0 ||
-		(Gun.Type == 13 && State.Time + FrameClock::Precision() - Gun.LastShot < 6))
+	if (State.Time + FrameClock::Precision() < Gun.NextShot || Target.Hp <= 0)
 	{
 		return;
 	}
@@ -400,7 +397,7 @@ void Combat::Fired(World& State, Tower& Gun, bool Combination)
 {
 	MarkFire(Gun, State.Time);
 	Gun.LastShot = State.Time;
-	Gun.NextShot = State.Time + 60 / std::max(0.001, Gun.Rate);
+	Gun.NextShot = State.Time + ReloadDuration(Gun);
 
 	if (Combination)
 	{
@@ -487,8 +484,14 @@ void Combat::Shock(const World& State, Enemy& Target, double Bonus)
 void Combat::Update(World& State, Tower& Gun, double Delta)
 {
 	Charge(State, Gun, Delta);
-	Enemy* Target = Pick(State, Gun.Pos, Gun.Range, &Gun);
-	const bool Acquired = Target && Gun.TargetId != Target->Id;
+	Approach Incoming;
+
+	if (Gun.Type != 3 && Gun.Type != 11 && Gun.TurnSpeed > 0)
+	{
+		Incoming.Horizon = 180 / Gun.TurnSpeed;
+	}
+
+	Enemy* Target = Pick(State, Gun.Pos, Gun.Range, &Gun, Incoming.Horizon > 0 ? &Incoming : nullptr);
 	Gun.TargetId = Target ? Target->Id : -1;
 
 	if (Gun.Type == 2 && CanHoldRockets(Gun))
@@ -507,11 +510,16 @@ void Combat::Update(World& State, Tower& Gun, double Delta)
 			Gun.TurnVelocity = Spin;
 			Gun.Angle = std::remainder(Gun.Angle + Spin * Delta, 360.0);
 		}
+		else if (Incoming.Delay >= 0)
+		{
+			// Pre-position only the barrel. Range, lock, relay eligibility and cooldown stay unchanged.
+			PlanTurn(Gun, Incoming.Angle, State.Time, std::max(Incoming.Delay, Gun.NextShot - State.Time));
+		}
 
 		return;
 	}
 
-	if (!Aim(Gun, *Target, Delta, State.Time, Acquired))
+	if (!Aim(Gun, *Target, State.Time))
 	{
 		return;
 	}
@@ -522,21 +530,20 @@ void Combat::Update(World& State, Tower& Gun, double Delta)
 		return;
 	}
 
-	MarkFire(Gun, State.Time);
 	State.Effects.push_back({FirePoint(Gun), Target->Pos, 11, State.Time, State.Time + 0.085});
 
 	if (State.Time + FrameClock::Precision() >= Gun.NextShot)
 	{
+		MarkFire(Gun, State.Time);
 		Gun.LastShot = State.Time;
-		Gun.NextShot = State.Time + 60 / Gun.Rate;
+		Gun.NextShot = State.Time + ReloadDuration(Gun);
 		Gun.LastMuzzle = FirePoint(Gun);
 
 		for (const int Id : Gun.Links)
 		{
 			Tower* Other = Id < 0 ? nullptr : FindTower(State, Id);
 
-			if (Other && Other->Enabled && Other->Type != 11 && Target->Hp > 0 &&
-				Aim(*Other, *Target, Delta, State.Time, false))
+			if (Other && Other->Enabled && Other->Type != 11 && Target->Hp > 0 && Aim(*Other, *Target, State.Time))
 			{
 				Attack(State, *Other, *Target);
 			}
@@ -1131,6 +1138,7 @@ void Combat::Release(World& State, Tower& Gun, Enemy* Target)
 
 	if (!Target && Holding < Settings::Get().RocketStock && State.Time + FrameClock::Precision() >= Gun.NextShot)
 	{
+		Gun.Angle = FacingAt(Gun, State.Time);
 		Fired(State, Gun);
 		LaunchRocket(State, Gun, nullptr);
 	}

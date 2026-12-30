@@ -12,7 +12,7 @@ static constexpr const char* Axes[] = {"damage", "range", "rate"};
 
 double Combat::FacingAt(const Tower& Gun, double Time)
 {
-	if (Gun.FireTime >= 0 && Time < Gun.FireTime + Settings::Get().MuzzleHold)
+	if (Time < HoldUntil(Gun))
 	{
 		return Gun.FireAngle;
 	}
@@ -228,7 +228,7 @@ void Combat::Schedule(const World& State, EventWindow& Events)
 		{
 			Events.Consider(Gun.LastUpdate + ScanPeriod(Gun));
 
-			if (Gun.TargetId >= 0)
+			if (TracksReload(Gun))
 			{
 				Events.Consider(Gun.NextShot);
 				Events.Consider(Gun.NextCombo);
@@ -394,7 +394,7 @@ void Combat::Step(World& State, double Delta, bool Motion)
 		const double Now = State.Time + FrameClock::Precision();
 		const double Interval = ScanPeriod(Gun);
 		const bool Scan = Now >= Gun.LastUpdate + Interval;
-		const bool Ready = Gun.TargetId >= 0 &&
+		const bool Ready = TracksReload(Gun) &&
 			((Gun.NextShot > Gun.PreviousUpdate + FrameClock::Precision() && Gun.NextShot <= Now) ||
 				(Gun.NextCombo > Gun.PreviousUpdate + FrameClock::Precision() && Gun.NextCombo <= Now));
 
@@ -486,7 +486,7 @@ void Combat::ApplyModifiers(const World& State, Tower& Gun)
 	Gun.Damage = std::max(0.0, Gun.Damage + Damage) * Gun.Multiplier;
 	Gun.Range = std::max(0.0, Gun.Range + Range) * std::max(Settings::Get().MinimumMultiplier, RangeMult);
 	Gun.Rate = std::max(0.0, Gun.Rate + Rate) * std::max(Settings::Get().MinimumMultiplier, RateMult);
-	Gun.NextShot = Gun.LastShot + 60 / std::max(0.001, Gun.Rate);
+	Gun.NextShot = Gun.LastShot + ReloadDuration(Gun);
 }
 
 double Combat::Attribute(const World& State, const Tower& Gun, int Axis)
@@ -587,6 +587,17 @@ Vec Combat::Forward(Vec From, double Angle, double Amount)
 	return {From.X + Amount * std::cos(Rad), From.Y + Amount * std::sin(Rad)};
 }
 
+double Combat::HoldUntil(const Tower& Gun)
+{
+	if (Gun.FireTime < 0)
+	{
+		return Gun.FireTime;
+	}
+
+	// Leave a scan interval to traverse the next arc, even under a high fire-rate bonus.
+	return std::min(Gun.FireTime + Settings::Get().MuzzleHold, Gun.NextShot - ScanPeriod(Gun));
+}
+
 void Combat::MarkFire(Tower& Gun, double Time)
 {
 	Gun.TurnStart = -1;
@@ -598,7 +609,7 @@ void Combat::PlanTurn(Tower& Gun, double Destination, double Time, double Durati
 {
 	const double Start = FacingAt(Gun, Time);
 	const double Travel = std::remainder(Destination - Start, 360.0);
-	const double Begin = Gun.FireTime >= 0 ? std::max(Time, Gun.FireTime + Settings::Get().MuzzleHold) : Time;
+	const double Begin = std::max(Time, HoldUntil(Gun));
 	const double Available = Duration - (Begin - Time);
 
 	if (Available <= FrameClock::Precision())
@@ -613,6 +624,12 @@ void Combat::PlanTurn(Tower& Gun, double Destination, double Time, double Durati
 	Gun.TurnVelocity = Travel / Available;
 }
 
+double Combat::ReloadDuration(const Tower& Gun)
+{
+	const double Duration = 60 / std::max(0.001, Gun.Rate);
+	return Gun.Type == 13 ? std::max(Duration, Settings::Get().FusionChargeTime) : Duration;
+}
+
 double Combat::ScanPeriod(const Tower& Gun)
 {
 	const BattleSettings& Options = Settings::Get();
@@ -623,6 +640,12 @@ void Combat::SetFacing(Tower& Gun, double Angle, double Time)
 {
 	PlanTurn(Gun, Angle, Time, ScanPeriod(Gun));
 	Gun.Angle = Angle;
+}
+
+bool Combat::TracksReload(const Tower& Gun)
+{
+	// Reacquiring clears the lock on fire. A second shot can be due before the next scan.
+	return Gun.TargetId >= 0 || (Gun.Reacquire && Gun.FireTime >= 0 && Gun.FireTime >= Gun.PreviousUpdate);
 }
 
 bool Combat::Turn(double& Angle, double Destination, double Limit, double Tolerance)
@@ -653,6 +676,59 @@ double Combat::WeaponSine(double Angle)
 	return std::copysign(std::round(Value * 65536) / 65536, Signed);
 }
 
+void Combat::ConsiderApproach(Approach& Incoming, const Tower& Gun, const Enemy& Unit, double Dist, double Time)
+{
+	const double Remaining = Unit.LegStart + Unit.LegDuration - Time;
+
+	if (Remaining <= 0 || Unit.StunUntil > Time || Dist - Gun.Range > Unit.LegSpeed * Unit.LegSlow * Incoming.Horizon)
+	{
+		return;
+	}
+
+	// Intersect only the current path segment with the range circle. A tangent never enters it.
+	const Vec Leg{Unit.Goal.X - Unit.Pos.X, Unit.Goal.Y - Unit.Pos.Y};
+	const Vec Offset{Gun.Pos.X - Unit.Pos.X, Gun.Pos.Y - Unit.Pos.Y};
+	const double Along = Offset.X * Leg.X + Offset.Y * Leg.Y;
+	const double Across = Offset.X * Leg.Y - Offset.Y * Leg.X;
+	const double Discriminant = Gun.Range * Gun.Range * (Leg.X * Leg.X + Leg.Y * Leg.Y) - Across * Across;
+
+	if (Along <= 0 || Discriminant <= 0)
+	{
+		return;
+	}
+
+	const double Outside = (Dist - Gun.Range) * (Dist + Gun.Range);
+	const double Entry = Remaining * Outside / (Along + std::sqrt(Discriminant));
+
+	if (Entry >= Remaining || Entry >= Incoming.Horizon)
+	{
+		return;
+	}
+
+	// New locks are possible only on the first scan strictly inside the circle.
+	const double Period = ScanPeriod(Gun);
+	const double SinceScan = Time - Gun.LastUpdate;
+	const double Delay = (std::floor((SinceScan + Entry) / Period) + 1) * Period - SinceScan;
+	const Vec AimPoint = Project(Unit, Time, Delay);
+
+	if (Distance(Gun.Pos, AimPoint) >= Gun.Range)
+	{
+		return;
+	}
+
+	const double Angle = Bearing(Gun.Pos, AimPoint);
+
+	if (Gun.Arc < 360 && std::abs(std::remainder(Angle - Gun.Direction, 360.0)) >= Gun.Arc * 0.5)
+	{
+		return;
+	}
+
+	// Keep the earliest crossing even when multiple enemies arrive within the same scan.
+	Incoming.Horizon = Entry;
+	Incoming.Delay = Delay;
+	Incoming.Angle = Angle;
+}
+
 Enemy* Combat::FindEnemy(World& State, int Id)
 {
 	for (Enemy& Unit : State.Enemies)
@@ -679,7 +755,7 @@ Tower* Combat::FindTower(World& State, int Id)
 	return nullptr;
 }
 
-Enemy* Combat::Pick(World& State, Vec Origin, double Range, const Tower* Gun)
+Enemy* Combat::Pick(World& State, Vec Origin, double Range, const Tower* Gun, Approach* Incoming)
 {
 	// A valid lock wins regardless of targeting mode. Check only IDs before doing range and arc math.
 	if (Gun && Gun->TargetId >= 0)
@@ -707,8 +783,18 @@ Enemy* Combat::Pick(World& State, Vec Origin, double Range, const Tower* Gun)
 
 		const bool Locked = Gun && Unit.Id == Gun->TargetId;
 
-		if (Unit.Captured || Unit.Hp <= 0 || Dist > Range || (!Locked && Dist == Range))
+		if (Unit.Captured || Unit.Hp <= 0)
 		{
+			continue;
+		}
+
+		if (Dist > Range || (!Locked && Dist == Range))
+		{
+			if (Incoming && !Best && Gun)
+			{
+				ConsiderApproach(*Incoming, *Gun, Unit, Dist, State.Time);
+			}
+
 			continue;
 		}
 
@@ -745,4 +831,18 @@ Enemy* Combat::Pick(World& State, Vec Origin, double Range, const Tower* Gun)
 	}
 
 	return Best;
+}
+
+Vec Combat::Project(const Enemy& Unit, double Time, double Delay)
+{
+	const double Remaining = Unit.LegStart + Unit.LegDuration - Time;
+	const double Travel = Delay - std::max(0.0, Unit.StunUntil - Time);
+
+	if (Remaining <= 0 || Travel <= 0 || Unit.Captured)
+	{
+		return Unit.Pos;
+	}
+
+	const double T = std::min(1.0, Travel / Remaining);
+	return {std::lerp(Unit.Pos.X, Unit.Goal.X, T), std::lerp(Unit.Pos.Y, Unit.Goal.Y, T)};
 }

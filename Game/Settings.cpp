@@ -79,6 +79,7 @@ BattleSettings Settings::Load()
 	Values.LaserDuration = ReadSetting(Data, "LaserDuration", 0.001, 60);
 	Values.ScanPeriod = ReadSetting(Data, "ScanPeriod", 0.001, 60);
 	Values.FusionScanPeriod = ReadSetting(Data, "FusionScanPeriod", 0.001, 60);
+	Values.FusionChargeTime = ReadSetting(Data, "FusionChargeTime", 0, 1e6);
 	Values.FreakCostPerSecond = Data["FreakCostPerSecond"].as<int>();
 	Values.FreakWarmup = ReadSetting(Data, "FreakWarmup", 0, 1e6);
 	Values.FreakFirstDelay = ReadSetting(Data, "FreakFirstDelay", 0.001, 1e6);

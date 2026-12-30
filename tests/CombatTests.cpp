@@ -29,6 +29,7 @@ class CombatTests final
 		static void SpecialWeapons();
 		static void StableExpiry();
 		static void Tazer();
+		static void TurnCadence();
 
 	protected:
 		static Tower& Add(World& State, int Type, Vec Pos, bool Max = false);
@@ -1253,7 +1254,11 @@ void CombatTests::SpecialWeapons()
 	Add(State, 1, {0, 100});
 	Attacker(State, {200, 100});
 	Combat::Refresh(State);
-	Run(State, 370);
+	Run(State, 359);
+	Check(State.Towers.front().Shots == 0 && State.Towers.front().NextShot == 6, "fusion waits for its charge");
+	Run(State, 1);
+	Check(State.Towers.front().Shots == 1 && std::abs(State.Towers.front().NextShot - 12) < 1e-8,
+		"fusion fires on the charge deadline");
 	Check(State.Enemies[0].Hp < 1e10 - 1000000, "fusion storage");
 
 	State = {};
@@ -1364,6 +1369,36 @@ void CombatTests::Tazer()
 	Check(State.Towers[0].Charges == 1 && State.Towers[1].Angle == 0, "fusion charges without turning tazer");
 }
 
+void CombatTests::TurnCadence()
+{
+	for (const bool Reacquire : {false, true})
+	{
+		World State;
+		State.Mods["TurretBlue.weapon_rate"] = 240;
+		State.Mods["TurretBlue.weapon_rotate"] = 1;
+		Tower& Gun = Add(State, 0, {100, 100});
+		Gun.Reacquire = Reacquire;
+		Attacker(State, {100, 160});
+		Attacker(State, {100, 40});
+		Combat::Refresh(State);
+
+		for (int Shot = 1; Shot <= 12; ++Shot)
+		{
+			const bool South = Shot % 2 == 1;
+			State.Enemies[0].Pos.Y = South ? 160 : 260;
+			State.Enemies[1].Pos.Y = South ? -60 : 40;
+			Run(State, 14);
+			Check(Gun.Shots == Shot - 1, "turning never fires before reload");
+			const double Bearing = South ? 90 : -90;
+			Check(std::abs(Combat::FacingAt(Gun, Gun.NextShot) - Bearing) < 1e-8, "turn ends at reload");
+			Run(State, 1);
+			Check(Gun.Shots == Shot && std::abs(Gun.LastShot - Shot * 0.25) < 1e-8, "turning never skips a shot");
+			Check(Gun.FireAngle == Bearing && !State.Rounds.empty() && State.Rounds.back().Angle == Bearing,
+				"muzzle matches alternating target");
+		}
+	}
+}
+
 Tower& CombatTests::Add(World& State, int Type, Vec Pos, bool Max)
 {
 	Tower Gun;
@@ -1437,6 +1472,7 @@ int TestSuites::RunCombat()
 		CombatTests::SpecialWeapons();
 		CombatTests::StableExpiry();
 		CombatTests::Tazer();
+		CombatTests::TurnCadence();
 		std::cout
 			<< "Verified turret costs, upgrades, eight targeting modes, twenty combinations and special weapons.\n";
 		return 0;

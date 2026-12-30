@@ -24,14 +24,77 @@ static void Require(bool Pass, const std::string& Message)
 class ClockTests final
 {
 	public:
+		static void Approach();
 		static void Boundaries();
 		static void Firing();
 		static void Pacing(const std::string& Name, bool Trace);
+		static void RapidFire();
 		static void Turning();
 
 	protected:
 		static std::string Snapshot(const Session& Game);
 };
+
+void ClockTests::Approach()
+{
+	Session Game;
+	SessionRules Rules;
+	Rules.Mode = GameMode::SuperSandbox;
+	Require(Game.Start(Session::Maps().front(), Rules) && Game.Build(0, {160, 310}) > 0, "build idle cannon");
+	Game.Step(2);
+	Require(Game.SendWave(), "send approaching enemy");
+	const Tower& Gun = Game.GetWorld().Towers.front();
+	const double Ready = Gun.NextShot;
+	double Previous = Game.DisplayAngle(Gun);
+	int Turns = 0;
+
+	for (int Frame = 0; Frame < 180 && Gun.Shots == 0; ++Frame)
+	{
+		Game.Step(1.0 / 60);
+		const double Angle = Game.DisplayAngle(Gun);
+		const double Travel = std::abs(std::remainder(Angle - Previous, 360.0));
+		Require(Travel <= Gun.TurnSpeed / 60 + 1e-6, "approach avoids a first-shot snap");
+
+		if (Gun.Shots == 0 && Travel > 0)
+		{
+			Require(Gun.TargetId < 0 && Gun.NextShot == Ready, "pre-turn cannot lock or reload");
+			++Turns;
+		}
+
+		Previous = Angle;
+	}
+
+	Require(Turns > 1 && Gun.Shots == 1 && std::abs(Gun.LastShot - Gun.LastUpdate) < FrameClock::Precision(),
+		"fire on first eligible scan");
+
+	Combat::Approach Incoming;
+	Incoming.Horizon = 1;
+	Tower Idle;
+	Idle.Range = 100;
+	Idle.LastUpdate = 0;
+	Enemy Unit;
+	Unit.LegDuration = 1;
+	Unit.LegSpeed = 100;
+	Unit.Pos = {100, -50};
+	Unit.Goal = {100, 50};
+	Combat::ConsiderApproach(Incoming, Idle, Unit, Combat::Distance(Idle.Pos, Unit.Pos), 0);
+	Require(Incoming.Delay < 0, "ignore an enemy tangent to range");
+	Unit.Pos = {101, 0};
+	Unit.Goal = {1, 0};
+	Combat::ConsiderApproach(Incoming, Idle, Unit, 101, 0);
+	Unit.Pos = {0, 106};
+	Unit.Goal = {0, 6};
+	Combat::ConsiderApproach(Incoming, Idle, Unit, 106, 0);
+	Require(Incoming.Delay == Settings::Get().ScanPeriod && Incoming.Angle == 0, "keep earliest entry within a scan");
+
+	Incoming = {};
+	Incoming.Horizon = 1;
+	Unit.Pos = {0, 117};
+	Unit.Goal = {0, 17};
+	Combat::ConsiderApproach(Incoming, Idle, Unit, 117, 0);
+	Require(std::abs(Incoming.Delay - 0.21) < 1e-8 && Incoming.Angle == 90,
+		"spread a pre-turn over all three scans before a legal shot");
+}
 
 void ClockTests::Boundaries()
 {
@@ -47,7 +110,8 @@ void ClockTests::Boundaries()
 	Rules.Mods = {{"GameSettings.attacker_spacing", 103},
 		{"GameSettings.attacker_energy", 1000000},
 		{"TurretGreen.weapon_rate", 220},
-		{"TurretGreen.weapon_must_face", 0},
+		{"TurretGreen.weapon_must_face", 1},
+		{"TurretGreen.weapon_rotate", 1},
 		{"TurretGreen.weapon_range", 800}};
 	Require(Game.Start(Session::Maps().front(), Rules), "open clock test");
 	const int Id = Game.Build(1, {160, 310});
@@ -85,6 +149,7 @@ void ClockTests::Boundaries()
 		std::abs(End.X - Start.X) > 0.01 && std::abs(2 * Middle.X - Start.X - End.X) < 1e-8, "render interpolation");
 	Session Cannon;
 	Rules.Mods["TurretBlue.weapon_must_face"] = 0;
+	Rules.Mods["TurretBlue.weapon_rotate"] = 1;
 	Rules.Mods["TurretBlue.weapon_range"] = 800;
 	Require(Cannon.Start(Session::Maps().front(), Rules) && Cannon.Build(0, {160, 310}) > 0 && Cannon.SendWave(),
 		"cannon scene");
@@ -163,18 +228,31 @@ void ClockTests::Firing()
 		}
 	}
 
-	Tower Launcher;
-	Launcher.Type = 2;
-	Launcher.Angle = -90;
-	Launcher.TurnSpeed = 270;
-	Launcher.MustFace = false;
-	Enemy Target;
-	Target.Pos = {0, 100};
-	const double Period = Settings::Get().ScanPeriod;
-	Require(!Combat::Aim(Launcher, Target, Period, 1, true), "a loaded launcher cannot fire through a half-turn");
-	Require(std::abs(Combat::FacingAt(Launcher, 1 + Period / 2)) < 1e-8, "accelerated half-turn has a midpoint");
-	Require(Combat::Aim(Launcher, Target, Period, 1 + Period, false) && Launcher.Angle == 90,
-		"loaded launcher aligned after the fast turn");
+	for (const bool MustFace : {false, true})
+	{
+		Tower Launcher;
+		Launcher.Type = 2;
+		Launcher.Angle = -90;
+		Launcher.TurnSpeed = 1;
+		Launcher.MustFace = MustFace;
+		Launcher.NextShot = 1.25;
+		Enemy Target;
+		Target.Pos = {0, 100};
+		Combat::Aim(Launcher, Target, 1);
+		Require(std::abs(Combat::FacingAt(Launcher, 1.125)) < 1e-8, "half-turn uses the remaining reload");
+		Require(Combat::FacingAt(Launcher, Launcher.NextShot) == 90, "aimed before the firing event");
+
+		Target.Pos = {-100, 0};
+		Combat::Aim(Launcher, Target, 1.125);
+		Require(std::abs(Combat::FacingAt(Launcher, 1.125)) < 1e-8, "retarget without jumping");
+		Require(Combat::FacingAt(Launcher, 1.1875) == 90, "retarget doubles the turn speed");
+		Require(Combat::FacingAt(Launcher, Launcher.NextShot) == 180, "retarget keeps the same deadline");
+
+		Target.Pos = {100, 0};
+		Require(Combat::Aim(Launcher, Target, Launcher.NextShot) && Launcher.Angle == 0 &&
+				Combat::FacingAt(Launcher, Launcher.NextShot) == 0,
+			"a new target on the firing event cannot delay a loaded weapon");
+	}
 }
 
 void ClockTests::Pacing(const std::string& Name, bool Trace)
@@ -243,6 +321,35 @@ void ClockTests::Pacing(const std::string& Name, bool Trace)
 
 		Require(State.Shots > 0 && State.Kills > 0 && State.Seed == Rules.Seed, Name + " inactive battle");
 	}
+}
+
+void ClockTests::RapidFire()
+{
+	Session Game;
+	SessionRules Rules;
+	Rules.Mode = GameMode::SuperSandbox;
+	Rules.Mods = {{"GameSettings.attacker_energy", 1000000},
+		{"TurretBlue.weapon_rate", 1200},
+		{"TurretBlue.weapon_range", 800},
+		{"TurretBlue.weapon_rotate", 1}};
+	Require(Game.Start(Session::Maps().front(), Rules), "open rapid fire test");
+	const int Id = Game.Build(0, {160, 310});
+	Require(Id > 0 && Game.ToggleLock(Id) && Game.SendWave(), "enable reacquisition");
+	const Tower& Gun = *Game.FindTower(Id);
+
+	for (int Frame = 0; Frame < 120; ++Frame)
+	{
+		const int Previous = Gun.Shots;
+		Game.Step(1.0 / 60);
+
+		if (Gun.Shots != Previous)
+		{
+			Require(std::abs(Gun.LastShot - (0.21 + Previous * 0.05)) < 1e-8, "reload faster than scan period");
+			Require(Game.DisplayAngle(Gun) == Gun.FireAngle, "rapid shot still faces the muzzle");
+		}
+	}
+
+	Require(Gun.Shots == 36, "reacquisition cannot skip a reload");
 }
 
 void ClockTests::Turning()
@@ -350,8 +457,10 @@ int TestSuites::RunClock(int Count, char** Arguments)
 {
 	try
 	{
+		ClockTests::Approach();
 		ClockTests::Boundaries();
 		ClockTests::Firing();
+		ClockTests::RapidFire();
 		ClockTests::Turning();
 		const bool Trace = Count > 1 && std::string(Arguments[1]) == "--standalone";
 		const int First = Trace ? 2 : 1;

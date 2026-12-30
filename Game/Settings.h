@@ -34,6 +34,7 @@ struct BattleSettings
 	double LaserDuration;
 	double ScanPeriod;
 	double FusionScanPeriod;
+	double FusionChargeTime;
 	int FreakCostPerSecond;
 	double FreakWarmup;
 	double FreakFirstDelay;

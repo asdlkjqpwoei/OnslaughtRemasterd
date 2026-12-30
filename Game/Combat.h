@@ -59,6 +59,13 @@ class Combat final
 			TazerBfg
 		};
 
+		struct Approach
+		{
+			double Horizon = 0;
+			double Delay = -1;
+			double Angle = 0;
+		};
+
 		using Round = World::Round;
 		using Group = std::vector<Tower*>;
 
@@ -72,18 +79,24 @@ class Combat final
 		static double Distance(Vec From, Vec To);
 		static Vec FirePoint(const Tower& Gun);
 		static Vec Forward(Vec From, double Angle, double Amount);
+		static double HoldUntil(const Tower& Gun);
 		static void MarkFire(Tower& Gun, double Time);
 		static void PlanTurn(Tower& Gun, double Destination, double Time, double Duration);
+		static double ReloadDuration(const Tower& Gun);
 		static double ScanPeriod(const Tower& Gun);
 		static void SetFacing(Tower& Gun, double Angle, double Time);
+		static bool TracksReload(const Tower& Gun);
 		static bool Turn(double& Angle, double Destination, double Limit, double Tolerance = 1);
 		static double WeaponSine(double Angle);
 
+		static void ConsiderApproach(Approach& Incoming, const Tower& Gun, const Enemy& Unit, double Dist, double Time);
 		static Enemy* FindEnemy(World& State, int Id);
 		static Tower* FindTower(World& State, int Id);
-		static Enemy* Pick(World& State, Vec Origin, double Range, const Tower* Gun = nullptr);
+		static Enemy* Pick(
+			World& State, Vec Origin, double Range, const Tower* Gun = nullptr, Approach* Incoming = nullptr);
+		static Vec Project(const Enemy& Unit, double Time, double Delay);
 
-		static bool Aim(Tower& Gun, const Enemy& Target, double Delta, double Time, bool Acquired);
+		static bool Aim(Tower& Gun, const Enemy& Target, double Time);
 		static void Attack(World& State, Tower& Gun, Enemy& Target);
 		static void Charge(World& State, Tower& Gun, double Delta);
 		static void Fired(World& State, Tower& Gun, bool Combination = false);
